@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light;
+  --canvas: #f3f1e9;
+  --paper: #fffcf6;
+  --ink: #242d21;
+  --muted: #545f50;
+  --rule: #d8d9cb;
+  --accent: #385c47;
+  --highlight: #e6eee4;
+  font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--canvas);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 3px solid #a46230; outline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, .person-name { font-family: Georgia, serif; font-weight: 500; }
+.site-header { background: #253b2c; color: #fffaf0; border-bottom: 4px solid #a87e50; }
+.header-inner, .workspace { width: min(100% - 3rem, 82rem); margin-inline: auto; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; padding-block: 1.6rem; }
+h1 { font-size: clamp(1.65rem, 3.7vw, 2.5rem); letter-spacing: -.025em; }
+h1 span { color: #e0c5a3; }
+.file-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.file-button, .secondary { border: 1px solid #dec7a9; border-radius: .45rem; padding: .65rem .9rem; font-weight: 600; font-size: .875rem; text-decoration: none; }
+.file-button { color: #26372a; background: #f5e5ce; }
+.file-button:hover { background: #fff5e2; }
+.secondary { color: #fffaf0; background: transparent; }
+.secondary:hover { background: #3b5642; }
+.workspace { display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; padding-block: 1.5rem 3rem; }
+.directory, .panel, .profile { background: var(--paper); border: 1px solid var(--rule); border-radius: .75rem; }
+.directory { min-width: 0; overflow: hidden; }
+.directory-header { padding: 1rem; border-bottom: 1px solid var(--rule); }
+h2 { font-size: 1.45rem; }
+.directory input { width: 100%; margin-block: .75rem .55rem; padding: .55rem .7rem; border: 1px solid #939e8e; background: #fffefa; border-radius: .4rem; color: var(--ink); }
+.muted, .view-status, .life { color: var(--muted); font-size: .86rem; }
+#people { padding: .4rem; margin: 0; list-style: none; max-height: 65vh; overflow: auto; }
+.person-button { display: block; text-align: left; width: 100%; padding: .55rem .65rem; background: transparent; border: 1px solid transparent; border-radius: .4rem; overflow-wrap: anywhere; line-height: 1.35; }
+.person-button:hover { background: #f0f3ec; }
+.person-button[aria-current="true"] { background: var(--highlight); border-color: #9caf9c; }
+.person-button .life { display: block; margin-top: .2rem; }
+.main-panel { display: grid; gap: 1rem; }
+.view-status { padding: .25rem 0; line-height: 1.5; }
+#import-status { margin-top: .4rem; color: var(--ink); }
+.profile, .panel { padding: clamp(1rem, 3vw, 1.6rem); }
+.person-name { font-size: clamp(1.85rem, 4vw, 3rem); overflow-wrap: anywhere; }
+.profile > .life { margin-top: .35rem; font-size: 1rem; }
+.facts { margin: 1rem 0 0; display: grid; gap: .6rem 1.8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.facts .fact { border-top: 1px solid var(--rule); padding-block: .6rem .2rem; overflow-wrap: anywhere; }
+.facts dt, .pedigree h3, .relationships h3 { font-size: .85rem; color: var(--muted); font-weight: 650; margin-bottom: .25rem; }
+.facts dd { margin: 0; white-space: pre-line; }
+.family-event { border-top: 1px solid var(--rule); margin-top: 1.2rem; padding-top: 1rem; }
+.family-event h3 { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.pedigree { margin-top: 1rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: .5rem; overflow: hidden; }
+.generation { padding: .55rem; background: var(--paper); }
+.generation .person-button, .relationships .person-button { border-color: var(--rule); margin-top: .35rem; }
+.generation ul, .relationships ul { margin: 0; padding: 0; list-style: none; }
+.ancestor-branch { border-top: 1px solid var(--rule); margin-top: .55rem; padding-top: .45rem; }
+.ancestor-branch h3 { font-weight: 500; overflow-wrap: anywhere; }
+.relationships { margin-top: .8rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; }
+.empty { padding: .55rem .65rem; }
+@media (max-width: 47rem) {
+  .header-inner, .workspace { width: calc(100% - 1.6rem); }
+  .workspace { grid-template-columns: 1fr; gap: 1rem; padding-top: 1rem; }
+  #people { max-height: 12rem; }
+}
+@media (max-width: 33rem) {
+  .pedigree { grid-template-columns: 1fr; }
+}

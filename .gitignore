@@ -1,0 +1,3 @@
+*.ged
+*.gedcom
+!docs/rampur-kalan-family-tree.ged
