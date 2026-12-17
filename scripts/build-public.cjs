@@ -3,6 +3,7 @@
 const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { parseGedcom } = require("../docs/gedcom.js");
+const { editorData, personFields, familyFields } = require("./record-proposals.cjs");
 
 const source = process.argv[2];
 if (!source) {
@@ -11,14 +12,19 @@ if (!source) {
 }
 
 const original = readFileSync(source);
-const { people, families } = parseGedcom(original.toString("utf8"));
+const text = original.toString("utf8");
+const { people, families } = parseGedcom(text);
+const personEdits = editorData(text, "INDI", personFields);
+const familyEdits = editorData(text, "FAM", familyFields);
 const ids = new Map(people.map(({ id }, index) => [id, String(index + 1)]));
 const publicTree = {
-  people: people.map(({ id, name, facts }) => ({ id: ids.get(id), name, facts })),
-  families: families.map(({ parents, children, facts }) => ({
+  people: people.map(({ id, name, facts }, index) => ({ id: ids.get(id), name, facts, editor: personEdits[index] })),
+  families: families.map(({ parents, children, facts }, index) => ({
+    id: String(index + 1),
     parents: parents.map(id => ids.get(id)).filter(Boolean),
     children: children.map(id => ids.get(id)).filter(Boolean),
-    facts
+    facts,
+    editor: familyEdits[index]
   }))
 };
 const json = JSON.stringify(publicTree).replace(/</g, "\\u003c");

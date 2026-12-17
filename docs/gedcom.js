@@ -44,6 +44,7 @@ function parseGedcom(text) {
     const rawValue = valueOf(entry).trim();
     const description = notes.get(rawValue) || sources.get(rawValue) ||
       (entry.tag === "SEX" ? sexLabels[rawValue] || rawValue : rawValue === "Y" ? "" : rawValue);
+    const displayDescription = entry.tag === "NOTE" ? description.replace(/@@/g, "@") : description;
     const attached = entry.children.filter(item => item.tag === "NOTE" || item.tag === "SOUR")
       .map(item => {
         const detail = fact(item).value;
@@ -51,7 +52,7 @@ function parseGedcom(text) {
       });
     return {
       label: field(entry, "TYPE") || eventLabels.get(entry.tag),
-      value: [field(entry, "DATE"), field(entry, "PLAC"), description, ...attached]
+      value: [field(entry, "DATE"), field(entry, "PLAC"), displayDescription, ...attached]
         .filter(Boolean).join("\n") || "Recorded"
     };
   }

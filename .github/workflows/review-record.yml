@@ -1,0 +1,44 @@
+name: Prepare a record proposal for review
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Number of the open proposal issue
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Validate the issue and prepare a review branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$ISSUE" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Enter a positive issue number."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/record-proposal.json"
+          gedcom=docs/rampur-kalan-family-tree.ged
+          node scripts/record-proposals.cjs "$gedcom" "$RUNNER_TEMP/record-proposal.json"
+          node scripts/build-public.cjs "$gedcom"
+          branch="record-proposal/$ISSUE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$gedcom" docs/family-data.js
+          git commit -m "Apply family tree proposal #$ISSUE"
+          git push origin "HEAD:refs/heads/$branch"
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1&title=Family+tree+proposal+%23$ISSUE&body=Closes+%23$ISSUE"
+          printf 'Review [proposal #%s](%s/%s/issues/%s), then [open the pull request](%s). Review both files before merging.\n' "$ISSUE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$ISSUE" "$compare" >> "$GITHUB_STEP_SUMMARY"

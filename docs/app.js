@@ -138,6 +138,9 @@ function renderProfile(person) {
   name.id = "profile-name";
   name.tabIndex = -1;
   profile.append(name);
+  const edit = node("a", "Suggest an edit", "profile-edit");
+  edit.href = "propose.html?person=" + encodeURIComponent(person.id);
+  profile.append(edit);
   if (person.facts.length) profile.append(factList(person.facts));
   byId("person").replaceChildren(profile);
 }
