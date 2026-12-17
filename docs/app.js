@@ -149,14 +149,24 @@ function renderProfile(person) {
 function recordAction(label, options, accessibleLabel) {
   const button = node("button", label, "record-action");
   button.type = "button";
-  if (accessibleLabel) button.setAttribute("aria-label", accessibleLabel);
+  if (accessibleLabel) {
+    button.setAttribute("aria-label", accessibleLabel);
+    button.title = accessibleLabel;
+  }
   button.addEventListener("click", () => openRecordProposal(options));
   return button;
 }
 
-function group(container, label, ids, className = "") {
+function group(container, label, ids, { className = "", actions = [] } = {}) {
   const section = node("div", "", className);
-  section.append(node("h3", label));
+  const heading = node("h3", label);
+  if (actions.length) {
+    const header = node("div", "", "relationship-heading");
+    header.append(heading, ...actions);
+    section.append(header);
+  } else {
+    section.append(heading);
+  }
   if (ids.length) {
     const list = node("ul");
     for (const id of ids) {
@@ -177,36 +187,32 @@ function renderPedigree(person, parents) {
   byId("ancestry").hidden = parents.length === 0;
   if (!parents.length) return;
 
-  group(pedigree, "Selected person", [person.id], "generation");
-  group(pedigree, "Parents", parents, "generation");
+  group(pedigree, "Selected person", [person.id], { className: "generation" });
+  group(pedigree, "Parents", parents, { className: "generation" });
   const grandparents = node("div", "", "generation");
   grandparents.append(node("h3", "Grandparents"));
   for (const id of parents) {
     const parent = tree.people.get(id);
     const ancestors = relatives(parent, "childOf", "parents").filter(id => id !== person.id);
-    group(grandparents, `Parents of ${parent.displayName}`, ancestors, "ancestor-branch");
+    group(grandparents, `Parents of ${parent.displayName}`, ancestors, { className: "ancestor-branch" });
   }
   pedigree.append(grandparents);
 }
 
 function renderRelationships(person, parents) {
   const family = byId("family");
+  const add = (label, relationship, familyId) =>
+    recordAction(label, { kind: "relationship", id: person.id, relationship, familyId }, "Add " + relationship);
   const groups = [
-    ["Parents", parents],
-    ["Siblings", relatives(person, "childOf", "children")],
-    ["Partners", relatives(person, "parentIn", "parents")],
-    ["Children", relatives(person, "parentIn", "children")]
+    ["Parents", parents, [add("+ Mother", "mother"), add("+ Father", "father")]],
+    ["Siblings", relatives(person, "childOf", "children"), person.childOf.length ? [add("+", "sibling")] : []],
+    ["Partners", relatives(person, "parentIn", "parents"), [add("+", "partner")]],
+    ["Children", relatives(person, "parentIn", "children"), [add("+", "child")]]
   ];
   family.replaceChildren();
-  const actions = byId("relationship-actions");
-  actions.replaceChildren();
-  for (const [relationship, label] of [["mother", "Mother"], ["father", "Father"], ["partner", "Partner"], ["child", "Child"]]) {
-    actions.append(recordAction("+ " + label, { kind: "relationship", id: person.id, relationship }, "Add " + label.toLowerCase()));
+  for (const [label, ids, actions] of groups) {
+    if (ids.length || actions.length) group(family, label, ids, { actions });
   }
-  for (const [label, ids] of groups) {
-    if (ids.length) group(family, label, ids);
-  }
-  if (!family.children.length) family.append(node("p", "No immediate family recorded.", "muted"));
   byId("relationships").hidden = false;
 
   const events = byId("family-events");
@@ -215,8 +221,12 @@ function renderRelationships(person, parents) {
     const title = household.parents.map(id => tree.people.get(id)?.displayName).filter(Boolean).join(" and ");
     const section = node("section", "", "family-event");
     const heading = node("div", "", "record-heading");
-    heading.append(node("h3", title ? "Family of " + title : "Family record"),
-      recordAction("Edit", { kind: "family", id: household.id }, "Edit " + (title || "family record")));
+    const actions = node("div", "", "household-actions");
+    if (household.parents.includes(person.id)) {
+      actions.append(add("+ Child", "child", household.id));
+    }
+    actions.append(recordAction("Edit", { kind: "family", id: household.id }, "Edit " + (title || "family record")));
+    heading.append(node("h3", title ? "Family of " + title : "Family record"), actions);
     section.append(heading);
     if (household.facts.length) section.append(factList(household.facts));
     events.append(section);

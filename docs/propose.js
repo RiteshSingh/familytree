@@ -72,7 +72,7 @@ const recordProposalDialog = (() => {
     }
   }
 
-  function open({ kind, id, relationship }) {
+  function open({ kind, id, relationship, familyId }) {
     const record = kind === "family" ? families.get(id) : people.get(id);
     if (kind !== "add" && !record) return;
     selection = { kind, record, relationship };
@@ -94,11 +94,13 @@ const recordProposalDialog = (() => {
         const slots = family.editor.slots;
         if (relationship === "mother") return family.children.includes(id) && !slots.WIFE;
         if (relationship === "father") return family.children.includes(id) && !slots.HUSB;
+        if (relationship === "sibling") return family.children.includes(id);
         if (relationship === "partner") return family.parents.includes(id) && (!slots.HUSB || !slots.WIFE);
         return family.parents.includes(id);
       });
       for (const family of matching) option(parents, family.id, familyName(family) + " · " + family.id);
-      option(parents, "", "Create a separate family");
+      if (relationship !== "sibling") option(parents, "", "Create a separate family");
+      if (matching.some(family => family.id === familyId)) parents.value = familyId;
       byId("proposal-title").textContent = "Add " + relationship + " for " + nameOf(id);
     } else if (kind === "add") {
       option(parents, "", "No family selected");

@@ -132,7 +132,8 @@ function verifyAcyclic(text) {
 
 function addRelationship(text, proposal, issueNumber, eol) {
   const { id, expected, relationship, relativeId, family, values, note } = proposal;
-  if (!["mother", "father", "partner", "child"].includes(relationship)) throw new Error("Unknown relationship.");
+  if (!["mother", "father", "partner", "child", "sibling"].includes(relationship)) throw new Error("Unknown relationship.");
+  if (relationship === "sibling" && !family) throw new Error("Choose the family that the siblings share.");
   const people = records(text, "INDI");
   const index = key => /^[1-9]\d*$/.test(key) ? Number(key) - 1 : -1;
   const subject = people[index(id)];
@@ -154,7 +155,9 @@ function addRelationship(text, proposal, issueNumber, eol) {
   }
   const sex = getFields(text.slice(subject.start, subject.end), ["sex"]).sex;
   const subjectSlot = member || (byParent ? (sex === "F" ? "WIFE" : "HUSB") : "CHIL");
-  const otherSlot = { mother: "WIFE", father: "HUSB", partner: subjectSlot === "WIFE" ? "HUSB" : "WIFE", child: "CHIL" }[relationship];
+  const otherSlot = {
+    mother: "WIFE", father: "HUSB", partner: subjectSlot === "WIFE" ? "HUSB" : "WIFE", child: "CHIL", sibling: "CHIL"
+  }[relationship];
   if (otherSlot !== "CHIL" && slots[otherSlot]) throw new Error("That family role is already filled.");
   const relativeRef = relative?.id || "@PROPOSAL" + issueNumber + "@";
   if ([slots.HUSB, slots.WIFE, ...slots.CHIL].includes(relativeRef)) throw new Error("That person is already in this household.");
@@ -164,6 +167,7 @@ function addRelationship(text, proposal, issueNumber, eol) {
       const parents = [existing.HUSB, existing.WIFE];
       if (relationship === "partner") return parents.includes(subject.id) && parents.includes(relativeRef);
       if (relationship === "child") return parents.includes(subject.id) && existing.CHIL.includes(relativeRef);
+      if (relationship === "sibling") return existing.CHIL.includes(subject.id) && existing.CHIL.includes(relativeRef);
       return existing.CHIL.includes(subject.id) && existing[otherSlot] === relativeRef;
     });
     if (alreadyLinked) throw new Error("This relationship is already recorded.");

@@ -85,6 +85,11 @@ h2 { font-size: 1.45rem; }
 .ancestor-branch { border-top: 1px solid var(--rule); margin-top: .55rem; padding-top: .45rem; }
 .ancestor-branch h3 { font-weight: 500; overflow-wrap: anywhere; }
 .relationships { margin-top: .8rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 1rem; }
+.relationship-heading, .household-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; }
+.relationship-heading { min-height: 2rem; margin-bottom: .35rem; }
+.relationship-heading h3 { margin: 0 auto 0 0; }
+.relationship-heading .record-action { min-width: 2rem; min-height: 2rem; }
+.household-actions { justify-content: flex-end; }
 .empty { padding: .55rem .65rem; }
 .view-picker {
   grid-column: 1 / -1;
