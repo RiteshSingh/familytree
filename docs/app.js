@@ -138,11 +138,20 @@ function renderProfile(person) {
   name.id = "profile-name";
   name.tabIndex = -1;
   profile.append(name);
-  const edit = node("a", "Suggest an edit", "profile-edit");
-  edit.href = "propose.html?person=" + encodeURIComponent(person.id);
-  profile.append(edit);
+  const actions = node("div", "", "record-actions");
+  actions.append(recordAction("Edit details", { kind: "edit", id: person.id }));
+  actions.append(recordAction("+ Note", { kind: "note", id: person.id }, "Add a note"));
+  profile.append(actions);
   if (person.facts.length) profile.append(factList(person.facts));
   byId("person").replaceChildren(profile);
+}
+
+function recordAction(label, options, accessibleLabel) {
+  const button = node("button", label, "record-action");
+  button.type = "button";
+  if (accessibleLabel) button.setAttribute("aria-label", accessibleLabel);
+  button.addEventListener("click", () => openRecordProposal(options));
+  return button;
 }
 
 function group(container, label, ids, className = "") {
@@ -189,6 +198,11 @@ function renderRelationships(person, parents) {
     ["Children", relatives(person, "parentIn", "children")]
   ];
   family.replaceChildren();
+  const actions = byId("relationship-actions");
+  actions.replaceChildren();
+  for (const [relationship, label] of [["mother", "Mother"], ["father", "Father"], ["partner", "Partner"], ["child", "Child"]]) {
+    actions.append(recordAction("+ " + label, { kind: "relationship", id: person.id, relationship }, "Add " + label.toLowerCase()));
+  }
   for (const [label, ids] of groups) {
     if (ids.length) group(family, label, ids);
   }
@@ -198,10 +212,13 @@ function renderRelationships(person, parents) {
   const events = byId("family-events");
   events.replaceChildren();
   for (const household of new Set([...person.childOf, ...person.parentIn])) {
-    if (!household.facts.length) continue;
     const title = household.parents.map(id => tree.people.get(id)?.displayName).filter(Boolean).join(" and ");
     const section = node("section", "", "family-event");
-    section.append(node("h3", title ? "Family of " + title : "Family record"), factList(household.facts));
+    const heading = node("div", "", "record-heading");
+    heading.append(node("h3", title ? "Family of " + title : "Family record"),
+      recordAction("Edit", { kind: "family", id: household.id }, "Edit " + (title || "family record")));
+    section.append(heading);
+    if (household.facts.length) section.append(factList(household.facts));
     events.append(section);
   }
 }
@@ -235,6 +252,7 @@ function loadTree(data) {
 }
 
 search.addEventListener("input", renderDirectory);
+byId("add-person").addEventListener("click", () => openRecordProposal({ kind: "add" }));
 treeSearch.addEventListener("input", renderTreeMatches);
 treeSearch.addEventListener("focus", renderTreeMatches);
 byId("tree-search-form").addEventListener("submit", event => {
@@ -269,3 +287,7 @@ window.addEventListener("hashchange", () => {
 });
 
 loadTree(window.publicFamily);
+const requestedChange = new URLSearchParams(location.search).get("change");
+if (requestedChange === "add" || requestedChange === "edit") {
+  openRecordProposal({ kind: requestedChange, id: selected });
+}

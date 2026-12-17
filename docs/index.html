@@ -10,6 +10,7 @@
   <script defer src="family-data.js"></script>
   <script defer src="tree-layout.js"></script>
   <script defer src="tree-view.js"></script>
+  <script defer src="propose.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -17,7 +18,6 @@
     <div class="header-inner">
       <h1>Rampur Kalan <span>Family Tree</span></h1>
       <div class="file-actions">
-        <a class="file-button" href="propose.html">Propose a new person</a>
         <a class="secondary" href="rampur-kalan-family-tree.ged" download>Download GEDCOM</a>
       </div>
     </div>
@@ -30,7 +30,10 @@
     <noscript><p>Enable JavaScript to browse the family tree.</p></noscript>
     <aside id="directory" class="directory" aria-labelledby="directory-title">
       <div class="directory-header">
-        <h2 id="directory-title">People</h2>
+        <div class="record-heading">
+          <h2 id="directory-title">People</h2>
+          <button type="button" id="add-person" class="record-action" aria-label="Add a person" title="Add a person">+</button>
+        </div>
         <input id="search" type="search" aria-label="Search people by name" placeholder="Search by name" autocomplete="off">
         <p id="result-count" class="muted" role="status"></p>
       </div>
@@ -69,10 +72,34 @@
       </section>
       <section class="panel" id="relationships" aria-labelledby="family-title" hidden>
         <h2 id="family-title">Immediate family</h2>
+        <div class="record-actions" id="relationship-actions"></div>
         <div class="relationships" id="family"></div>
         <div id="family-events"></div>
       </section>
     </section>
   </main>
+  <dialog id="proposal-dialog" class="proposal-page proposal-dialog panel" aria-labelledby="proposal-title">
+    <div class="record-heading">
+      <h2 id="proposal-title"></h2>
+      <button type="button" id="close-proposal" class="record-action" aria-label="Close proposal">×</button>
+    </div>
+    <p class="proposal-intro">Changes are reviewed before publication. Submitting opens a public GitHub issue.</p>
+    <form id="record-proposal">
+      <label id="relative-choice" hidden>Person to link <select id="relative-person"></select></label>
+      <div class="proposal-fields" id="proposal-fields"></div>
+      <label id="parent-choice" hidden>Family <select id="proposal-parent"></select></label>
+      <label id="note-choice">Note <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
+      <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
+      <button class="proposal-action" type="submit">Prepare proposal</button>
+      <p id="proposal-status" role="status" hidden></p>
+    </form>
+    <section id="proposal-ready" hidden>
+      <p id="proposal-instructions"></p>
+      <a class="proposal-action" id="proposal-issue" target="_blank" rel="noopener">Open GitHub issue</a>
+      <details id="proposal-copy"><summary>Issue text</summary>
+        <textarea id="proposal-body" rows="8" readonly aria-label="Issue text to copy"></textarea>
+      </details>
+    </section>
+  </dialog>
 </body>
 </html>

@@ -6,7 +6,7 @@ The public site includes names, relationships, life events, notes and source cit
 
 ## Propose and review changes
 
-On the site, choose **Propose a new person** or open a person's profile and choose **Suggest an edit**. Prepare the proposal and submit the prefilled GitHub issue. GitHub sign-in is required, and issues are public.
+On the site, use **Edit details** or **+ Note** on a person's profile. Under **Immediate family**, use **+ Mother**, **+ Father**, **+ Partner**, or **+ Child** to link someone already in the tree or add someone new. Use **Edit** on a family record to change marriage details, or **+** beside **People** to add a standalone person. Prepare the proposal and submit the prefilled GitHub issue. GitHub sign-in is required, and issues are public.
 
 Maintainers review submissions in [GitHub Issues](https://github.com/RiteshSingh/familytree/issues). For a proposal ready to prepare, run [Prepare a record proposal for review](https://github.com/RiteshSingh/familytree/actions/workflows/review-record.yml) on `main` with the issue number. The run summary links to a pull request with the GEDCOM and regenerated site data. Review the changes, keep the `Closes #…` reference, and merge the pull request to approve publication. Close declined issues without merging.
 

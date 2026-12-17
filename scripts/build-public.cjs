@@ -24,7 +24,13 @@ const publicTree = {
     parents: parents.map(id => ids.get(id)).filter(Boolean),
     children: children.map(id => ids.get(id)).filter(Boolean),
     facts,
-    editor: familyEdits[index]
+    editor: {
+      ...familyEdits[index],
+      slots: {
+        HUSB: ids.get(familyEdits[index].slots.HUSB) || "",
+        WIFE: ids.get(familyEdits[index].slots.WIFE) || ""
+      }
+    }
   }))
 };
 const json = JSON.stringify(publicTree).replace(/</g, "\\u003c");

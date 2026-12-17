@@ -3,45 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
-  <title>Propose a family tree change</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="family-data.js"></script>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'">
+  <title>Family tree proposals</title>
   <script defer src="propose.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="header-inner">
-      <h1>Rampur Kalan <span>Family Tree</span></h1>
-      <div class="file-actions"><a class="secondary" id="return-to-tree" href="./">Back to the tree</a></div>
-    </div>
-  </header>
-  <main class="proposal-page">
-    <section class="panel">
-      <h2 id="proposal-title">Propose a new person</h2>
-      <p class="proposal-intro">Proposals are submitted as public GitHub issues. The tree and GEDCOM update after a maintainer reviews and merges the change.</p>
-      <form id="record-proposal">
-        <label id="record-choice" hidden>Edit record <select id="proposal-record"></select></label>
-        <div class="proposal-fields" id="proposal-fields"></div>
-        <label id="parent-choice" hidden>Link to an existing family as a child
-          <select id="proposal-parent"></select>
-        </label>
-        <label>Add a note to the record <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
-        <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="3"></textarea></label>
-        <button class="proposal-action" type="submit">Prepare proposal</button>
-        <p id="proposal-status" role="status" hidden></p>
-      </form>
-      <section id="proposal-ready" hidden>
-        <h3>Submit for review</h3>
-        <p id="proposal-instructions"></p>
-        <a class="proposal-action" id="proposal-issue" target="_blank" rel="noopener">Open GitHub issue</a>
-        <details id="proposal-copy"><summary>Issue text</summary>
-          <textarea id="proposal-body" rows="10" readonly aria-label="Issue text to copy"></textarea>
-        </details>
-      </section>
-      <p class="proposal-queue"><a href="https://github.com/RiteshSingh/familytree/issues">View the review queue on GitHub</a></p>
-      <noscript><p>Enable JavaScript to prepare a proposal.</p></noscript>
-    </section>
-  </main>
+  <p><a href="./">Open the family tree</a> to suggest a change from a person's profile.</p>
 </body>
 </html>
