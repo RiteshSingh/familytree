@@ -2,6 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
+const { factEditors, editFact } = require("./gedcom-facts.cjs");
 
 const personTags = { name: "NAME", sex: "SEX", email: "EMAIL" };
 const eventTags = {
@@ -84,11 +85,12 @@ function revision(block) {
   return createHash("sha256").update(block.replace(/\r\n/g, "\n")).digest("hex");
 }
 
-function editorData(text, type, fields) {
+function editorData(text, type, fields, includeFacts = false) {
   return records(text, type).map(({ start, end }) => {
     const block = text.slice(start, end);
     const editor = { fields: getFields(block, fields), revision: revision(block) };
     if (type === "FAM") editor.slots = household(block);
+    if (includeFacts) editor.facts = factEditors(block);
     return editor;
   });
 }
@@ -192,6 +194,17 @@ function addRelationship(text, proposal, issueNumber, eol) {
 
 function applyProposal(text, proposal, issueNumber) {
   const { kind, id, expected, values, note, family, role } = proposal;
+  if (kind === "fact") {
+    const { recordType, ref } = proposal;
+    if (!["person", "family"].includes(recordType) || !/^[1-9]\d*$/.test(id) || typeof ref !== "string" ||
+        !values || typeof values !== "object" || Array.isArray(values)) throw new Error("Invalid detail proposal.");
+    const target = records(text, recordType === "family" ? "FAM" : "INDI")[Number(id) - 1];
+    if (!target) throw new Error("The proposed record no longer exists.");
+    const block = text.slice(target.start, target.end);
+    if (revision(block) !== expected) throw new Error("This record changed. Ask for a fresh proposal from the current tree.");
+    const eol = text.includes("\r\n") ? "\r\n" : "\n";
+    return text.slice(0, target.start) + editFact(block, ref, values, eol) + text.slice(target.end);
+  }
   if (!["add", "edit", "family", "relationship"].includes(kind)) throw new Error("Unknown proposal type.");
   const allowed = kind === "family" ? familyFields : personFields;
   const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;

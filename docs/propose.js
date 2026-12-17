@@ -40,26 +40,39 @@ const recordProposalDialog = (() => {
     select.append(item);
   }
 
-  function renderFields() {
-    const { kind, record } = selection;
-    fields.replaceChildren();
+  function selectedFields() {
+    const { kind, record, fact } = selection;
+    if (kind === "fact") return fact.editor.fields;
     const labels = kind === "family" ? familyFields : kind === "note" || (kind === "relationship" && relatives.value)
       ? {} : kind === "relationship" ? { name: "Name" } : personFields;
-    for (const [key, label] of Object.entries(labels)) {
+    return Object.entries(labels).map(([key, label]) => ({
+      key, label,
+      input: key === "name" || key === "sex" ? key : "text",
+      value: kind === "relationship" ? "" : record?.editor.fields[key] || ""
+    }));
+  }
+
+  function renderFields() {
+    const { kind } = selection;
+    fields.replaceChildren();
+    for (const { key, label, input: type, value } of selectedFields()) {
       const wrapper = document.createElement("label");
       wrapper.textContent = label;
-      const input = document.createElement(key === "sex" ? "select" : "input");
+      const input = document.createElement(type === "sex" ? "select" : type === "note" ? "textarea" : "input");
       input.name = key;
-      if (key === "sex") {
+      if (type === "sex") {
         const choices = [["", "Not recorded"], ["F", "Female"], ["M", "Male"], ["U", "Unknown"], ["X", "Intersex"]];
-        const value = kind === "edit" ? record?.editor.fields.sex : "";
         if (value && !choices.some(choice => choice[0] === value)) choices.push([value, value]);
         for (const [code, description] of choices) option(input, code, description);
+      } else if (type === "note") {
+        input.maxLength = 1500;
+        input.rows = 4;
+        wrapper.className = "proposal-wide";
       } else {
         input.maxLength = 160;
       }
-      input.value = kind === "relationship" ? "" : record?.editor.fields[key] || "";
-      if (key === "name") {
+      input.value = value;
+      if (type === "name") {
         input.required = kind === "add" || kind === "relationship";
         input.placeholder = "Asha /Singh/";
         const hint = document.createElement("small");
@@ -72,10 +85,13 @@ const recordProposalDialog = (() => {
     }
   }
 
-  function open({ kind, id, relationship, familyId }) {
-    const record = kind === "family" ? families.get(id) : people.get(id);
+  function open({ kind, id, relationship, familyId, recordType, ref }) {
+    const forFamily = kind === "family" || recordType === "family";
+    const record = forFamily ? families.get(id) : people.get(id);
     if (kind !== "add" && !record) return;
-    selection = { kind, record, relationship };
+    const fact = kind === "fact" ? record.facts.find(item => item.editor?.ref === ref) : null;
+    if (kind === "fact" && !fact) return;
+    selection = { kind, record, relationship, recordType, fact };
     form.reset();
     ready.hidden = true;
     status.hidden = true;
@@ -83,7 +99,7 @@ const recordProposalDialog = (() => {
     relatives.replaceChildren();
     byId("parent-choice").hidden = kind !== "add" && kind !== "relationship";
     byId("relative-choice").hidden = kind !== "relationship";
-    byId("note-choice").hidden = kind === "relationship";
+    byId("note-choice").hidden = kind === "relationship" || kind === "fact";
     byId("proposal-note").required = kind === "note";
     if (kind === "relationship") {
       option(relatives, "", "Create a new person");
@@ -107,6 +123,8 @@ const recordProposalDialog = (() => {
       const sorted = [...families.values()].sort((a, b) => familyName(a).localeCompare(familyName(b)));
       for (const family of sorted) option(parents, family.id, familyName(family) + " · " + family.id);
       byId("proposal-title").textContent = "Add a person";
+    } else if (kind === "fact") {
+      byId("proposal-title").textContent = "Edit " + fact.label + " · " + (forFamily ? familyName(record) : nameOf(id));
     } else {
       byId("proposal-title").textContent = kind === "note" ? "Add a note for " + nameOf(id) :
         kind === "family" ? "Edit " + familyName(record) : "Edit details for " + nameOf(id);
@@ -121,14 +139,15 @@ const recordProposalDialog = (() => {
 
   form.addEventListener("submit", event => {
     event.preventDefault();
-    const { kind, record, relationship } = selection;
+    const { kind, record, relationship, recordType, fact } = selection;
+    const originals = new Map(selectedFields().map(({ key, value }) => [key, value.trim()]));
     const values = Object.fromEntries([...new FormData(form)]
       .map(([key, value]) => [key, value.trim()])
-      .filter(([key, value]) => value !== (kind === "relationship" ? "" : record?.editor.fields[key] || "")));
+      .filter(([key, value]) => value !== originals.get(key)));
     const note = byId("proposal-note").value.trim();
     const family = (kind === "add" || kind === "relationship") ? families.get(parents.value) : null;
     const missingName = (kind === "add" || (kind === "relationship" && !relatives.value)) && !values.name;
-    const emptyEdit = ["edit", "family", "note"].includes(kind) && !Object.keys(values).length && !note;
+    const emptyEdit = ["edit", "family", "note", "fact"].includes(kind) && !Object.keys(values).length && !note;
     if (missingName || emptyEdit) {
       status.textContent = missingName ? "Enter the new person’s name." : "Change a field or add a note first.";
       status.hidden = false;
@@ -136,6 +155,7 @@ const recordProposalDialog = (() => {
     }
     const proposal = { kind: kind === "note" ? "edit" : kind, values, note };
     if (record) Object.assign(proposal, { id: record.id, expected: record.editor.revision });
+    if (kind === "fact") Object.assign(proposal, { recordType, ref: fact.editor.ref });
     if (family) proposal.family = { id: family.id, expected: family.editor.revision };
     if (kind === "add" && family) proposal.role = "child";
     if (kind === "relationship") {

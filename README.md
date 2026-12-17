@@ -6,7 +6,7 @@ The public site includes names, relationships, life events, notes and source cit
 
 ## Propose and review changes
 
-On the site, use **Edit details** or **+ Note** on a person's profile. In **Immediate family**, the add buttons sit beside **Parents**, **Partners**, **Children**, and **Siblings** when there is a shared family to link to. Use **+ Child** on a family record to start with that family selected, **Edit** to change marriage details, or **+** beside **People** to add a standalone person. Prepare the proposal and submit the prefilled GitHub issue. GitHub sign-in is required, and issues are public.
+On the site, use **Edit** beside a fact to propose a correction to that entry, including marriage dates, places, and notes. Use **Edit details** or **+ Note** on a person's profile for general changes. In **Immediate family**, use the add buttons beside the relationship groups. Use **+ Child** on a family record to start with that family selected, or **+** beside **People** to add a standalone person. Prepare the proposal and submit the prefilled GitHub issue. GitHub sign-in is required, and issues are public.
 
 Maintainers review submissions in [GitHub Issues](https://github.com/RiteshSingh/familytree/issues). To accept a proposal as submitted, apply the **approve-record** label. The [approval workflow](https://github.com/RiteshSingh/familytree/actions/workflows/approve-record.yml) updates the GEDCOM and site data together, queues GitHub Pages publication, and closes the issue. If a proposal changed after approval or conflicts with a newer record, the workflow stops without applying it. Review the current issue before removing and reapplying the label. Close declined issues without the approval label.
 

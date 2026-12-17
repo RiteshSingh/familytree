@@ -60,12 +60,17 @@ function updateCurrentPerson() {
   }
 }
 
-function factList(entries) {
+function factList(record, recordType) {
   const facts = node("dl", "", "facts");
-  for (const fact of entries) {
+  for (const fact of record.facts) {
     const entry = node("div");
     entry.className = "fact";
-    entry.append(node("dt", fact.label), node("dd", fact.value));
+    const label = node("dt", "", "fact-heading");
+    label.append(node("span", fact.label));
+    if (fact.editor) {
+      label.append(recordAction("Edit", { kind: "fact", recordType, id: record.id, ref: fact.editor.ref }, "Edit " + fact.label));
+    }
+    entry.append(label, node("dd", fact.value));
     facts.append(entry);
   }
   return facts;
@@ -142,7 +147,7 @@ function renderProfile(person) {
   actions.append(recordAction("Edit details", { kind: "edit", id: person.id }));
   actions.append(recordAction("+ Note", { kind: "note", id: person.id }, "Add a note"));
   profile.append(actions);
-  if (person.facts.length) profile.append(factList(person.facts));
+  if (person.facts.length) profile.append(factList(person, "person"));
   byId("person").replaceChildren(profile);
 }
 
@@ -228,7 +233,7 @@ function renderRelationships(person, parents) {
     actions.append(recordAction("Edit", { kind: "family", id: household.id }, "Edit " + (title || "family record")));
     heading.append(node("h3", title ? "Family of " + title : "Family record"), actions);
     section.append(heading);
-    if (household.facts.length) section.append(factList(household.facts));
+    if (household.facts.length) section.append(factList(household, "family"));
     events.append(section);
   }
 }

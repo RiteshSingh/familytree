@@ -14,24 +14,34 @@ if (!source) {
 const original = readFileSync(source);
 const text = original.toString("utf8");
 const { people, families } = parseGedcom(text);
-const personEdits = editorData(text, "INDI", personFields);
-const familyEdits = editorData(text, "FAM", familyFields);
+const personEdits = editorData(text, "INDI", personFields, true);
+const familyEdits = editorData(text, "FAM", familyFields, true);
 const ids = new Map(people.map(({ id }, index) => [id, String(index + 1)]));
+
+function publicFacts(facts, editors) {
+  return facts.map(({ ref, ...fact }) => editors[ref]
+    ? { ...fact, editor: { ref, fields: editors[ref] } }
+    : fact);
+}
+
 const publicTree = {
-  people: people.map(({ id, name, facts }, index) => ({ id: ids.get(id), name, facts, editor: personEdits[index] })),
-  families: families.map(({ parents, children, facts }, index) => ({
-    id: String(index + 1),
-    parents: parents.map(id => ids.get(id)).filter(Boolean),
-    children: children.map(id => ids.get(id)).filter(Boolean),
-    facts,
-    editor: {
-      ...familyEdits[index],
-      slots: {
-        HUSB: ids.get(familyEdits[index].slots.HUSB) || "",
-        WIFE: ids.get(familyEdits[index].slots.WIFE) || ""
+  people: people.map(({ id, name, facts }, index) => {
+    const { facts: editors, ...editor } = personEdits[index];
+    return { id: ids.get(id), name, facts: publicFacts(facts, editors), editor };
+  }),
+  families: families.map(({ parents, children, facts }, index) => {
+    const { facts: editors, slots, ...editor } = familyEdits[index];
+    return {
+      id: String(index + 1),
+      parents: parents.map(id => ids.get(id)).filter(Boolean),
+      children: children.map(id => ids.get(id)).filter(Boolean),
+      facts: publicFacts(facts, editors),
+      editor: {
+        ...editor,
+        slots: { HUSB: ids.get(slots.HUSB) || "", WIFE: ids.get(slots.WIFE) || "" }
       }
-    }
-  }))
+    };
+  })
 };
 const json = JSON.stringify(publicTree).replace(/</g, "\\u003c");
 writeFileSync(join(__dirname, "../docs/family-data.js"), "window.publicFamily = " + json + ";\n");
