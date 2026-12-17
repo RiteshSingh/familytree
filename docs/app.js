@@ -5,11 +5,18 @@ const search = byId("search");
 const directory = byId("people");
 const fileInput = byId("gedcom-file");
 const fileStatus = byId("import-status");
+const treeSearch = byId("tree-search");
+const treeMatches = byId("tree-matches");
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 let tree;
 let selected;
+let treeOpen = new URLSearchParams(location.search).get("view") === "tree";
 let privateView = false;
 let importVersion = 0;
+const familyTreeView = createFamilyTreeView(byId("tree-panel"), id => {
+  selectPerson(id, { revealInTree: false });
+  if (matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
+});
 
 function node(tag, text, className) {
   const element = document.createElement(tag);
@@ -46,7 +53,7 @@ function personButton(person) {
   const button = node("button", person.displayName, "person-button");
   button.type = "button";
   button.dataset.person = person.id;
-  button.addEventListener("click", () => selectPerson(person.id, true));
+  button.addEventListener("click", () => selectPerson(person.id, { moveFocus: true }));
   return button;
 }
 
@@ -69,6 +76,50 @@ function factList(entries) {
 }
 
 const searchKey = value => value.normalize("NFKC").toLocaleLowerCase().trim();
+
+function findTreeMatches() {
+  const query = searchKey(treeSearch.value);
+  return query ? tree.ordered.filter(person => searchKey(person.displayName).includes(query)) : [];
+}
+
+function renderTreeMatches() {
+  const items = findTreeMatches().map(person => {
+    const item = node("li");
+    const button = node("button", person.displayName, "person-button");
+    button.type = "button";
+    button.addEventListener("click", () => goToTreeMatch(person.id));
+    item.append(button);
+    return item;
+  });
+  if (!items.length) items.push(node("li", "No matching names.", "muted empty"));
+  treeMatches.replaceChildren(...items);
+  treeMatches.hidden = !searchKey(treeSearch.value);
+}
+
+function goToTreeMatch(id) {
+  treeSearch.value = "";
+  treeMatches.hidden = true;
+  selectPerson(id);
+  byId("tree-viewport").focus({ preventScroll: true });
+}
+
+function setTreeView(open, updateUrl = false) {
+  treeOpen = open;
+  byId("directory").hidden = open;
+  byId("tree-panel").hidden = !open;
+  byId("show-directory").setAttribute("aria-pressed", String(!open));
+  byId("show-tree").setAttribute("aria-pressed", String(open));
+  byId("back-to-tree").hidden = !open;
+  document.querySelector(".workspace").classList.toggle("workspace-tree", open);
+  if (open) familyTreeView.show(selected);
+  treeMatches.hidden = true;
+  if (updateUrl && location.protocol !== "file:") {
+    const url = new URL(location.href);
+    if (open) url.searchParams.set("view", "tree");
+    else url.searchParams.delete("view");
+    history.replaceState(history.state, "", url);
+  }
+}
 
 function renderDirectory() {
   const query = searchKey(search.value);
@@ -156,7 +207,7 @@ function renderRelationships(person, parents) {
   }
 }
 
-function selectPerson(id, moveFocus = false, updateUrl = true) {
+function selectPerson(id, { moveFocus = false, updateUrl = true, revealInTree = true } = {}) {
   const person = tree.people.get(id);
   if (!person) return;
   selected = id;
@@ -165,14 +216,17 @@ function selectPerson(id, moveFocus = false, updateUrl = true) {
   renderPedigree(person, parents);
   renderRelationships(person, parents);
   updateCurrentPerson();
+  familyTreeView.select(id, treeOpen && revealInTree);
   if (!privateView && updateUrl && location.hash !== "#" + id) location.hash = id;
   if (moveFocus) byId("profile-name").focus();
 }
 
 function loadTree(data, imported = false) {
   tree = indexTree(data);
+  familyTreeView.load(tree.people, data.families);
   privateView = imported;
   search.value = "";
+  treeSearch.value = "";
   fileStatus.hidden = true;
   byId("reset").hidden = !imported;
   byId("mode").textContent = imported
@@ -182,10 +236,33 @@ function loadTree(data, imported = false) {
   const linked = !imported && tree.people.get(location.hash.slice(1));
   const first = linked || tree.ordered.find(person => person.name && person.childOf.length && person.parentIn.length) ||
     tree.ordered[0];
-  selectPerson(first.id, false, false);
+  selectPerson(first.id, { updateUrl: false });
+  setTreeView(treeOpen);
 }
 
 search.addEventListener("input", renderDirectory);
+treeSearch.addEventListener("input", renderTreeMatches);
+treeSearch.addEventListener("focus", renderTreeMatches);
+byId("tree-search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const first = findTreeMatches()[0];
+  if (first) goToTreeMatch(first.id);
+});
+byId("tree-search-form").addEventListener("focusout", event => {
+  if (!event.currentTarget.contains(event.relatedTarget)) treeMatches.hidden = true;
+});
+byId("tree-search-form").addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  treeSearch.value = "";
+  treeMatches.hidden = true;
+  treeSearch.focus();
+});
+byId("show-directory").addEventListener("click", () => setTreeView(false, true));
+byId("show-tree").addEventListener("click", () => {
+  setTreeView(true, true);
+  familyTreeView.select(selected, true);
+});
+byId("back-to-tree").addEventListener("click", () => byId("tree-viewport").focus());
 byId("open-file").addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", async () => {
   const file = fileInput.files[0];
@@ -206,10 +283,15 @@ byId("reset").addEventListener("click", () => {
   loadTree(window.publicFamily);
   byId("open-file").focus();
 });
+window.addEventListener("popstate", () => {
+  if (location.protocol === "file:") return;
+  const open = new URLSearchParams(location.search).get("view") === "tree";
+  if (open !== treeOpen) setTreeView(open);
+});
 window.addEventListener("hashchange", () => {
   if (privateView) return;
   const id = location.hash.slice(1);
-  if (id && id !== selected) selectPerson(id, false, false);
+  if (id && id !== selected) selectPerson(id, { updateUrl: false });
   if (!id) loadTree(window.publicFamily);
 });
 

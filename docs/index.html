@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="gedcom.js"></script>
   <script defer src="family-data.js"></script>
+  <script defer src="tree-layout.js"></script>
+  <script defer src="tree-view.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -24,7 +26,12 @@
     </div>
   </header>
   <main class="workspace">
-    <aside class="directory" aria-labelledby="directory-title">
+    <nav class="view-picker" aria-label="Family tree views">
+      <button id="show-directory" type="button" aria-controls="directory" aria-pressed="true">People directory</button>
+      <button id="show-tree" type="button" aria-controls="tree-panel" aria-pressed="false">Full family tree</button>
+    </nav>
+    <noscript><p>Enable JavaScript to browse the family tree.</p></noscript>
+    <aside id="directory" class="directory" aria-labelledby="directory-title">
       <div class="directory-header">
         <h2 id="directory-title">People</h2>
         <input id="search" type="search" aria-label="Search people by name" placeholder="Search by name" autocomplete="off">
@@ -32,10 +39,32 @@
       </div>
       <ul id="people"></ul>
     </aside>
-    <section class="main-panel" aria-label="Selected person">
+    <section class="tree-panel" id="tree-panel" aria-label="Full family tree" hidden>
+      <div class="tree-toolbar">
+        <form id="tree-search-form" class="tree-search" role="search">
+          <input id="tree-search" type="search" aria-label="Find a person in the tree" placeholder="Find a person" autocomplete="off" aria-controls="tree-matches">
+          <ul id="tree-matches" class="tree-matches" hidden></ul>
+        </form>
+        <div class="tree-controls" role="group" aria-label="Tree zoom">
+          <button type="button" id="tree-zoom-out" aria-label="Zoom out">−</button>
+          <output id="tree-zoom-level" aria-label="Zoom level" aria-live="off">100%</output>
+          <button type="button" id="tree-zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="tree-fit">Fit whole tree</button>
+        </div>
+      </div>
+      <div class="tree-viewport" id="tree-viewport" role="region" tabindex="0" aria-label="Interactive family tree" aria-describedby="tree-instructions">
+        <div id="tree-scene" class="tree-scene"></div>
+      </div>
+      <div class="tree-footer">
+        <p id="tree-instructions">Drag or use arrow keys to pan. Scroll, pinch, or use + and − to zoom.</p>
+        <button type="button" id="tree-center">Center on selected person</button>
+      </div>
+    </section>
+    <section class="main-panel" id="details-panel" aria-label="Selected person">
       <div class="view-status">
         <p id="mode"></p>
         <p id="import-status" role="status" hidden></p>
+        <button type="button" id="back-to-tree" hidden>Back to tree</button>
       </div>
       <article id="person" aria-live="polite"></article>
       <section class="panel" id="ancestry" aria-labelledby="ancestry-title" hidden>
@@ -47,7 +76,6 @@
         <div class="relationships" id="family"></div>
         <div id="family-events"></div>
       </section>
-      <noscript><p>Enable JavaScript to browse the family tree.</p></noscript>
     </section>
   </main>
 </body>
