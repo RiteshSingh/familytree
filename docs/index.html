@@ -7,7 +7,6 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="gedcom.js"></script>
   <script defer src="family-data.js"></script>
   <script defer src="tree-layout.js"></script>
   <script defer src="tree-view.js"></script>
@@ -18,10 +17,7 @@
     <div class="header-inner">
       <h1>Rampur Kalan <span>Family Tree</span></h1>
       <div class="file-actions">
-        <button class="file-button" id="open-file" type="button">Open GEDCOM</button>
         <a class="secondary" href="rampur-kalan-family-tree.ged" download>Download original GEDCOM</a>
-        <input id="gedcom-file" type="file" accept=".ged,.gedcom" hidden>
-        <button class="secondary" id="reset" type="button" hidden>Back to public tree</button>
       </div>
     </div>
   </header>
@@ -63,7 +59,6 @@
     <section class="main-panel" id="details-panel" aria-label="Selected person">
       <div class="view-status">
         <p id="mode"></p>
-        <p id="import-status" role="status" hidden></p>
         <button type="button" id="back-to-tree" hidden>Back to tree</button>
       </div>
       <article id="person" aria-live="polite"></article>

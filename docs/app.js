@@ -3,16 +3,12 @@
 const byId = id => document.getElementById(id);
 const search = byId("search");
 const directory = byId("people");
-const fileInput = byId("gedcom-file");
-const fileStatus = byId("import-status");
 const treeSearch = byId("tree-search");
 const treeMatches = byId("tree-matches");
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 let tree;
 let selected;
 let treeOpen = new URLSearchParams(location.search).get("view") === "tree";
-let privateView = false;
-let importVersion = 0;
 const familyTreeView = createFamilyTreeView(byId("tree-panel"), id => {
   selectPerson(id, { revealInTree: false });
   if (matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
@@ -217,23 +213,18 @@ function selectPerson(id, { moveFocus = false, updateUrl = true, revealInTree = 
   renderRelationships(person, parents);
   updateCurrentPerson();
   familyTreeView.select(id, treeOpen && revealInTree);
-  if (!privateView && updateUrl && location.hash !== "#" + id) location.hash = id;
+  if (updateUrl && location.hash !== "#" + id) location.hash = id;
   if (moveFocus) byId("profile-name").focus();
 }
 
-function loadTree(data, imported = false) {
+function loadTree(data) {
   tree = indexTree(data);
   familyTreeView.load(tree.people, data.families);
-  privateView = imported;
   search.value = "";
   treeSearch.value = "";
-  fileStatus.hidden = true;
-  byId("reset").hidden = !imported;
-  byId("mode").textContent = imported
-    ? "Local GEDCOM view · File read in this browser"
-    : "Public family tree";
+  byId("mode").textContent = "Public family tree";
   renderDirectory();
-  const linked = !imported && tree.people.get(location.hash.slice(1));
+  const linked = tree.people.get(location.hash.slice(1));
   const first = linked || tree.ordered.find(person => person.name && person.childOf.length && person.parentIn.length) ||
     tree.ordered[0];
   selectPerson(first.id, { updateUrl: false });
@@ -263,33 +254,12 @@ byId("show-tree").addEventListener("click", () => {
   familyTreeView.select(selected, true);
 });
 byId("back-to-tree").addEventListener("click", () => byId("tree-viewport").focus());
-byId("open-file").addEventListener("click", () => fileInput.click());
-fileInput.addEventListener("change", async () => {
-  const file = fileInput.files[0];
-  if (!file) return;
-  const request = ++importVersion;
-  fileInput.value = "";
-  try {
-    const data = parseGedcom(await file.text());
-    if (request === importVersion) loadTree(data, true);
-  } catch (error) {
-    if (request !== importVersion) return;
-    fileStatus.textContent = `Could not open the file. ${error.message}`;
-    fileStatus.hidden = false;
-  }
-});
-byId("reset").addEventListener("click", () => {
-  importVersion += 1;
-  loadTree(window.publicFamily);
-  byId("open-file").focus();
-});
 window.addEventListener("popstate", () => {
   if (location.protocol === "file:") return;
   const open = new URLSearchParams(location.search).get("view") === "tree";
   if (open !== treeOpen) setTreeView(open);
 });
 window.addEventListener("hashchange", () => {
-  if (privateView) return;
   const id = location.hash.slice(1);
   if (id && id !== selected) selectPerson(id, { updateUrl: false });
   if (!id) loadTree(window.publicFamily);
