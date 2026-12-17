@@ -1,0 +1,94 @@
+name: Approve and publish a family tree proposal
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+
+jobs:
+  approve:
+    if: github.event_name == 'issues' && github.event.label.name == 'approve-record'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply the approved proposal to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          APPROVER: ${{ github.event.sender.login }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ISSUE" =~ ^[1-9][0-9]*$ ]]
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$APPROVER/permission" --jq '.permission')
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "Only maintainers with repository write access can approve proposals."; exit 1 ;;
+          esac
+
+          proposal="$RUNNER_TEMP/approved-proposal.json"
+          endpoint="repos/$GITHUB_REPOSITORY/issues/$ISSUE"
+          gedcom=docs/rampur-kalan-family-tree.ged
+          title="Apply approved family tree proposal #$ISSUE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          check_issue() {
+            gh api "$endpoint" > "$proposal"
+            if ! jq -e --slurpfile event "$GITHUB_EVENT_PATH" '
+              .state == "open" and
+              any(.labels[]; .name == "approve-record") and
+              .body == $event[0].issue.body
+            ' "$proposal" > /dev/null; then
+              echo "The issue was closed, edited, or had its approval removed. Review the current issue before approving again."
+              exit 1
+            fi
+          }
+
+          for attempt in 1 2 3 4; do
+            git fetch origin main
+            git reset --hard FETCH_HEAD
+            if [[ -n "$(git log -1 --format=%H --grep="^$title$")" ]]; then
+              echo "Proposal is already on main. Continuing to publication."
+              exit 0
+            fi
+            check_issue
+            node scripts/record-proposals.cjs "$gedcom" "$proposal"
+            node scripts/build-public.cjs "$gedcom"
+            git add -- "$gedcom" docs/family-data.js
+            git commit -m "$title"
+            check_issue
+            if git push origin HEAD:refs/heads/main; then exit 0; fi
+            if [[ "$attempt" == 4 ]]; then exit 1; fi
+            sleep "$attempt"
+          done
+
+  publish:
+    needs: approve
+    if: >-
+      !cancelled() &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      needs.approve.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      issues: write
+    steps:
+      - name: Queue the Pages build and close the accepted issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '.status'
+          if [[ -n "$ISSUE" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE" \
+              -f state=closed -f state_reason=completed --silent
+          fi
