@@ -85,8 +85,19 @@
     <p class="proposal-intro">Changes are reviewed before publication. Submitting opens a public GitHub issue.</p>
     <form id="record-proposal">
       <label id="relative-choice" hidden>Person to link <select id="relative-person"></select></label>
+      <div class="proposal-fields" id="both-parents" hidden>
+        <div>
+          <label>Mother <select id="mother-person"></select></label>
+          <label id="mother-name-choice">New mother's name <input id="mother-name" maxlength="160" placeholder="Asha /Singh/" aria-describedby="parents-name-hint"></label>
+        </div>
+        <div>
+          <label>Father <select id="father-person"></select></label>
+          <label id="father-name-choice">New father's name <input id="father-name" maxlength="160" placeholder="Amar /Singh/" aria-describedby="parents-name-hint"></label>
+        </div>
+        <p class="muted proposal-wide" id="parents-name-hint">Put slashes around the surname, as in Asha /Singh/.</p>
+      </div>
       <div class="proposal-fields" id="proposal-fields"></div>
-      <label id="parent-choice" hidden>Family <select id="proposal-parent"></select></label>
+      <label id="parent-choice" hidden>Family <select id="proposal-parent" aria-describedby="family-choice-hint"></select><small id="family-choice-hint" hidden></small></label>
       <label id="note-choice">Note <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
       <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
       <button class="proposal-action" type="submit">Prepare proposal</button>

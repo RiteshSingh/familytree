@@ -13,6 +13,9 @@ const eventTags = {
 const personFields = [...Object.keys(personTags), "birthDate", "birthPlace", "deathDate", "deathPlace"];
 const familyFields = ["marriageDate", "marriagePlace"];
 const marker = "<!-- rampur-kalan-record-proposal-v1 -->";
+const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+const recordIndex = id => /^[1-9]\d*$/.test(id) ? Number(id) - 1 : -1;
+const validField = value => typeof value === "string" && value.length <= 160 && !/[\r\n]/.test(value) && !controls.test(value);
 
 function records(text, type) {
   const starts = [...text.matchAll(/^\uFEFF?0 (?:(@[^@\r\n]+@) )?([A-Z0-9_]+)(?=\s|$)/gm)];
@@ -112,6 +115,12 @@ function addLine(text, type, ref, line, eol) {
   return existing.includes(line) ? text : text.slice(0, target.end) + line + eol + text.slice(target.end);
 }
 
+function appendRecord(text, block) {
+  const trailer = text.search(/^0 TRLR\b/m);
+  if (trailer < 0) throw new Error("GEDCOM trailer is missing.");
+  return text.slice(0, trailer) + block + text.slice(trailer);
+}
+
 function verifyAcyclic(text) {
   const { people, families } = require("../docs/gedcom.js").parseGedcom(text);
   const pending = new Map(people.map(person => [person.id, 0]));
@@ -132,21 +141,93 @@ function verifyAcyclic(text) {
   if (ready.length !== people.length) throw new Error("This relationship would create a loop in the family tree.");
 }
 
+function addParents(text, { id, expected, mother, father, family }, issueNumber, eol) {
+  if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) throw new Error("The proposal needs a GitHub issue number.");
+  const people = records(text, "INDI");
+  const subject = people[recordIndex(id)];
+  if (!subject || revision(text.slice(subject.start, subject.end)) !== expected) {
+    throw new Error("This person changed. Ask for a fresh proposal.");
+  }
+  const parents = [
+    { choice: mother, role: "mother", slot: "WIFE", sex: "F" },
+    { choice: father, role: "father", slot: "HUSB", sex: "M" }
+  ].map(({ choice, role, slot, sex }) => {
+    if (typeof choice?.id === "string" && choice.name === undefined) {
+      const record = people[recordIndex(choice.id)];
+      if (!record || record.id === subject.id) throw new Error(`Select a different person for the ${role}.`);
+      return { ref: record.id, slot };
+    }
+    if (choice?.id !== undefined || !validField(choice?.name) || !choice.name.trim()) {
+      throw new Error(`Enter a name for the new ${role}.`);
+    }
+    const ref = `@PROPOSAL${issueNumber}${role.toUpperCase()}@`;
+    if (people.some(record => record.id === ref)) throw new Error("This proposal was already merged.");
+    return { ref, slot, values: { name: choice.name.trim(), sex } };
+  });
+  const [motherRef, fatherRef] = parents.map(parent => parent.ref);
+  if (motherRef === fatherRef) throw new Error("Select a different person for each parent.");
+
+  const households = records(text, "FAM").map(record => ({
+    ...record, slots: household(text.slice(record.start, record.end))
+  }));
+  const target = family && households[recordIndex(family.id)];
+  if (family && (!target || revision(text.slice(target.start, target.end)) !== family.expected)) {
+    throw new Error("This household changed. Ask for a fresh proposal.");
+  }
+  const hasPair = ({ slots }) => slots.WIFE === motherRef && slots.HUSB === fatherRef;
+  const hasChild = ({ slots }) => slots.CHIL.includes(subject.id);
+  const acceptsParents = record => {
+    const { WIFE, HUSB } = record.slots;
+    return hasPair(record) || (hasChild(record) && (WIFE || HUSB) && (!WIFE || WIFE === motherRef) && (!HUSB || HUSB === fatherRef));
+  };
+  if (target && !acceptsParents(target)) throw new Error("The selected family does not match these parents.");
+  if (target && hasPair(target) && hasChild(target)) throw new Error("These parents are already linked to this person in that family.");
+  if (!target && households.some(acceptsParents)) throw new Error("Use the existing family. Ask for a fresh proposal.");
+  const alreadyPartners = target && hasPair(target);
+  const addedParents = parents.filter(({ ref, slot }) => !target || !hasChild(target) || target.slots[slot] !== ref);
+  for (const record of households) {
+    if (record === target) continue;
+    const existingParents = [record.slots.WIFE, record.slots.HUSB];
+    if (!alreadyPartners && existingParents.includes(motherRef) && existingParents.includes(fatherRef)) {
+      throw new Error("These parents are already partners in another family.");
+    }
+    if (hasChild(record) && addedParents.some(({ ref }) => existingParents.includes(ref))) {
+      throw new Error("A selected parent is already linked to this person in another family.");
+    }
+  }
+
+  const familyRef = target?.id || `@PROPOSALF${issueNumber}@`;
+  if (!target && households.some(record => record.id === familyRef)) throw new Error("This proposal was already merged.");
+  let result = text;
+  if (!target) {
+    const block = `0 ${familyRef} FAM${eol}`;
+    result = appendRecord(result, block);
+  }
+  for (const { ref, slot, values } of parents) {
+    if (values) result = appendRecord(result, editFields(`0 ${ref} INDI${eol}`, values, eol));
+    result = addLine(result, "FAM", familyRef, `1 ${slot} ${ref}`, eol);
+    result = addLine(result, "INDI", ref, `1 FAMS ${familyRef}`, eol);
+  }
+  result = addLine(result, "FAM", familyRef, `1 CHIL ${subject.id}`, eol);
+  result = addLine(result, "INDI", subject.id, `1 FAMC ${familyRef}`, eol);
+  verifyAcyclic(result);
+  return result;
+}
+
 function addRelationship(text, proposal, issueNumber, eol) {
   const { id, expected, relationship, relativeId, family, values, note } = proposal;
   if (!["mother", "father", "partner", "child", "sibling"].includes(relationship)) throw new Error("Unknown relationship.");
   if (relationship === "sibling" && !family) throw new Error("Choose the family that the siblings share.");
   const people = records(text, "INDI");
-  const index = key => /^[1-9]\d*$/.test(key) ? Number(key) - 1 : -1;
-  const subject = people[index(id)];
+  const subject = people[recordIndex(id)];
   if (!subject || revision(text.slice(subject.start, subject.end)) !== expected) {
     throw new Error("This person changed. Ask for a fresh proposal.");
   }
-  const relative = relativeId && people[index(relativeId)];
+  const relative = relativeId && people[recordIndex(relativeId)];
   if ((relativeId && !relative) || relative?.id === subject.id) throw new Error("Select a different person.");
   if (relative && (Object.keys(values).length || note)) throw new Error("Existing people must be edited separately.");
   const byParent = relationship === "child" || relationship === "partner";
-  const target = family && records(text, "FAM")[index(family.id)];
+  const target = family && records(text, "FAM")[recordIndex(family.id)];
   if (family && (!target || revision(text.slice(target.start, target.end)) !== family.expected)) {
     throw new Error("This household changed. Ask for a fresh proposal.");
   }
@@ -181,10 +262,8 @@ function addRelationship(text, proposal, issueNumber, eol) {
   if (target) {
     result = addLine(result, "FAM", familyRef, `1 ${otherSlot} ${relativeRef}`, eol);
   } else {
-    const trailer = result.search(/^0 TRLR\b/m);
-    if (trailer < 0) throw new Error("GEDCOM trailer is missing.");
     const block = [`0 ${familyRef} FAM`, `1 ${subjectSlot} ${subject.id}`, `1 ${otherSlot} ${relativeRef}`, ""].join(eol);
-    result = result.slice(0, trailer) + block + result.slice(trailer);
+    result = appendRecord(result, block);
     result = addLine(result, "INDI", subject.id, `1 ${byParent ? "FAMS" : "FAMC"} ${familyRef}`, eol);
   }
   result = addLine(result, "INDI", relativeRef, `1 ${otherSlot === "CHIL" ? "FAMC" : "FAMS"} ${familyRef}`, eol);
@@ -194,6 +273,8 @@ function addRelationship(text, proposal, issueNumber, eol) {
 
 function applyProposal(text, proposal, issueNumber) {
   const { kind, id, expected, values, note, family, role } = proposal;
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  if (kind === "parents") return addParents(text, proposal, issueNumber, eol);
   if (kind === "fact") {
     const { recordType, ref } = proposal;
     if (!["person", "family"].includes(recordType) || !/^[1-9]\d*$/.test(id) || typeof ref !== "string" ||
@@ -202,23 +283,19 @@ function applyProposal(text, proposal, issueNumber) {
     if (!target) throw new Error("The proposed record no longer exists.");
     const block = text.slice(target.start, target.end);
     if (revision(block) !== expected) throw new Error("This record changed. Ask for a fresh proposal from the current tree.");
-    const eol = text.includes("\r\n") ? "\r\n" : "\n";
     return text.slice(0, target.start) + editFact(block, ref, values, eol) + text.slice(target.end);
   }
   if (!["add", "edit", "family", "relationship"].includes(kind)) throw new Error("Unknown proposal type.");
   const allowed = kind === "family" ? familyFields : personFields;
-  const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
   if (!values || typeof values !== "object" || Array.isArray(values) ||
-      Object.entries(values).some(([key, value]) => !allowed.includes(key) ||
-        typeof value !== "string" || value.length > 160 || /[\r\n]/.test(value) || controls.test(value) ||
+      Object.entries(values).some(([key, value]) => !allowed.includes(key) || !validField(value) ||
         (key === "sex" && !["", "F", "M", "U", "X"].includes(value))) ||
       typeof note !== "string" || note.length > 1500 || controls.test(note)) {
     throw new Error("Proposal contains invalid fields.");
   }
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
   if (kind === "relationship") return addRelationship(text, proposal, issueNumber, eol);
   if (!Object.keys(values).length && !note.trim() && !family) throw new Error("Proposal is empty.");
-  const get = (type, key) => /^[1-9]\d*$/.test(key) ? records(text, type)[Number(key) - 1] : null;
+  const get = (type, key) => records(text, type)[recordIndex(key)];
   let nextText = text;
   let personRef;
   const fieldText = note.trim().split(/\r\n|\n|\r/).flatMap((line, index) => {
@@ -232,10 +309,8 @@ function applyProposal(text, proposal, issueNumber) {
     if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) throw new Error("The proposal needs a GitHub issue number.");
     personRef = "@PROPOSAL" + issueNumber + "@";
     if (records(text, "INDI").some(record => record.id === personRef)) throw new Error("This proposal was already merged.");
-    const trailer = text.search(/^0 TRLR\b/m);
-    if (trailer < 0) throw new Error("GEDCOM trailer is missing.");
     const block = editFields(`0 ${personRef} INDI${eol}`, values, eol) + appendNote;
-    nextText = text.slice(0, trailer) + block + text.slice(trailer);
+    nextText = appendRecord(text, block);
   } else {
     const target = get(kind === "family" ? "FAM" : "INDI", id);
     if (!target) throw new Error("The proposed record no longer exists.");

@@ -208,8 +208,9 @@ function renderRelationships(person, parents) {
   const family = byId("family");
   const add = (label, relationship, familyId) =>
     recordAction(label, { kind: "relationship", id: person.id, relationship, familyId }, "Add " + relationship);
+  const addBothParents = recordAction("+ Both parents", { kind: "parents", id: person.id }, "Add both parents");
   const groups = [
-    ["Parents", parents, [add("+ Mother", "mother"), add("+ Father", "father")]],
+    ["Parents", parents, [add("+ Mother", "mother"), add("+ Father", "father"), addBothParents]],
     ["Siblings", relatives(person, "childOf", "children"), person.childOf.length ? [add("+", "sibling")] : []],
     ["Partners", relatives(person, "parentIn", "parents"), [add("+", "partner")]],
     ["Children", relatives(person, "parentIn", "children"), [add("+", "child")]]
