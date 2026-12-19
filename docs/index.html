@@ -6,11 +6,11 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <script defer src="family-data.js"></script>
   <script defer src="tree-layout.js?v=2"></script>
   <script defer src="tree-circle.js?v=4"></script>
-  <script defer src="tree-view.js?v=5"></script>
+  <script defer src="tree-view.js?v=6"></script>
   <script defer src="propose.js"></script>
   <script defer src="app.js?v=3"></script>
 </head>
@@ -60,11 +60,17 @@
           <ul id="tree-relative-choices" class="tree-matches" hidden></ul>
         </div>
       </div>
-      <div class="tree-viewport" id="tree-viewport" role="region" tabindex="0" aria-label="Interactive family tree" aria-describedby="tree-instructions">
-        <div id="tree-scene" class="tree-scene"></div>
+      <div class="tree-display" id="tree-display">
+        <section class="tree-branch-picker" id="tree-branch-picker" aria-labelledby="tree-branch-title" hidden>
+          <h2 id="tree-branch-title">Branches</h2>
+          <ul id="tree-branch-list"></ul>
+        </section>
+        <div class="tree-viewport" id="tree-viewport" role="region" tabindex="0" aria-label="Interactive family tree" aria-describedby="tree-instructions">
+          <div id="tree-scene" class="tree-scene"></div>
+        </div>
       </div>
       <div class="tree-footer">
-        <p id="tree-instructions">Drag or use arrow keys to pan. Scroll, pinch, or use + and − to zoom. <span id="tree-branch-instructions" hidden>Select a branch label to focus on it.</span></p>
+        <p id="tree-instructions">Drag or use arrow keys to pan. Scroll, pinch, or use + and − to zoom. <span id="tree-branch-instructions" hidden>Select a branch in the list or on the chart to focus on it.</span></p>
         <button type="button" id="tree-center">Center on selected person</button>
       </div>
     </section>

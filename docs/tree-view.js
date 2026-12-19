@@ -2,6 +2,9 @@
 
 function createFamilyTreeView(container, onSelect) {
   const find = id => container.querySelector("#" + id);
+  const display = find("tree-display");
+  const branchPicker = find("tree-branch-picker");
+  const branchList = find("tree-branch-list");
   const viewport = find("tree-viewport");
   const scene = find("tree-scene");
   const zoomLabel = find("tree-zoom-level");
@@ -86,47 +89,65 @@ function createFamilyTreeView(container, onSelect) {
 
   function drawCircularGuides(svg) {
     const { radii, center, sectors, cardRadius } = layout;
-    for (const sector of sectors) {
+    const sectorPaths = sectors.map(sector => {
       const radii = sector.people.map(person => person.radius);
       const inner = Math.max(0, Math.min(...radii) - cardRadius - 12);
       const outer = Math.max(...radii) + cardRadius + 28;
       const { start, end, index } = sector;
       const edge = inner ? arc(inner, end, start, "L") : `L ${center} ${center}`;
-      svg.append(svgElement("path", {
+      return svgElement("path", {
         class: `tree-sector tree-tone-${index}`, d: `${arc(outer, start, end)} ${edge} Z`
-      }));
-    }
+      });
+    });
+    svg.append(...sectorPaths);
     const interval = Math.ceil(radii.length / 12);
     radii.forEach((radius, index) => {
       if (index % interval === 0 || index === radii.length - 1) {
         svg.append(svgElement("circle", { class: "tree-ring", cx: center, cy: center, r: radius }));
       }
     });
+    return sectorPaths;
   }
 
-  function buildBranchButtons(elements) {
-    for (const sector of layout.sectors) {
-      const name = data.people.get(sector.ancestorId).displayName;
+  function branchButton(id, className) {
+    const name = data.people.get(id).displayName;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.dataset.ancestor = id;
+    button.textContent = name;
+    button.title = `Focus on the branch of ${name}`;
+    button.setAttribute("aria-label", button.title);
+    return button;
+  }
+
+  function buildBranchControls(elements, sectorPaths) {
+    const rows = [];
+    for (const [index, sector] of layout.sectors.entries()) {
       const angle = (sector.start + sector.end) / 2;
       const radius = Math.max(...sector.people.map(person => person.radius)) + layout.cardRadius + 110;
       const [x, y] = polarPoint(radius, angle);
       const tangent = angle * 180 / Math.PI + 90;
       const rotation = Math.cos(tangent * Math.PI / 180) < 0 ? tangent + 180 : tangent;
       const width = 2 * radius * Math.sin((sector.end - sector.start) / 2);
-      const label = document.createElement("button");
-      label.type = "button";
-      label.className = "tree-branch-label";
-      label.dataset.ancestor = sector.ancestorId;
-      label.title = `Focus on the branch of ${name}`;
-      label.setAttribute("aria-label", label.title);
+      const label = branchButton(sector.ancestorId, "tree-branch-label");
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
       label.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
       label.style.setProperty("--branch-label-width", `${width}px`);
-      label.style.setProperty("--branch-label-max", `${Math.min(480, width / (name.length * 0.65))}px`);
-      label.textContent = name;
+      label.style.setProperty("--branch-label-max", `${Math.min(480, width / (label.textContent.length * 0.65))}px`);
       elements.append(label);
+
+      const row = document.createElement("li");
+      const option = branchButton(sector.ancestorId, `tree-branch-option tree-tone-${sector.index}`);
+      const highlight = () => sectorPaths[index].classList.toggle("tree-sector-highlight", option.matches(":hover, :focus-visible"));
+      for (const event of ["pointerenter", "pointerleave", "focus", "blur"]) option.addEventListener(event, highlight);
+      row.append(option);
+      rows.push(row);
     }
+    rows.sort((a, b) => a.textContent.localeCompare(b.textContent));
+    branchList.replaceChildren(...rows);
+    branchList.scrollTop = 0;
   }
 
   function routeFamily(family, svg) {
@@ -152,16 +173,21 @@ function createFamilyTreeView(container, onSelect) {
     routesByPerson.clear();
     scene.classList.toggle("tree-circular", circular);
     viewport.classList.toggle("tree-circular-viewport", circular);
+    const hasBranches = circular && layout.sectors.length > 0;
+    branchPicker.hidden = !hasBranches;
+    display.classList.toggle("tree-display-branches", hasBranches);
+    find("tree-branch-instructions").hidden = !hasBranches;
     scene.style.width = layout.width + "px";
     scene.style.height = layout.height + "px";
     const links = svgElement("svg", {
       class: "tree-links", width: layout.width, height: layout.height, "aria-hidden": "true"
     });
-    if (circular) drawCircularGuides(links);
+    const sectorPaths = circular ? drawCircularGuides(links) : [];
     for (const family of layout.families) routeFamily(family, links);
     const elements = document.createDocumentFragment();
     elements.append(links);
-    if (circular) buildBranchButtons(elements);
+    if (hasBranches) buildBranchControls(elements, sectorPaths);
+    else branchList.replaceChildren();
     for (const person of layout.people) {
       const button = document.createElement("button");
       const label = document.createElement("span");
@@ -382,16 +408,23 @@ function createFamilyTreeView(container, onSelect) {
     viewport.addEventListener(type, releasePointer);
   }
 
+  display.addEventListener("click", event => {
+    const branch = event.target.closest("button[data-ancestor]");
+    if (!branch || (dragged && event.detail && viewport.contains(branch))) return;
+    onSelect(branch.dataset.ancestor, { revealInTree: true });
+    if (focused) fit();
+    else setFocusMode(true);
+    focusButton.focus({ preventScroll: true });
+  });
+  display.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if ((event.key === "Enter" || event.key === " ") && event.target.matches("button[data-ancestor]")) {
+      event.preventDefault();
+      if (!event.repeat) event.target.click();
+    }
+  });
   viewport.addEventListener("click", event => {
     if (dragged && event.detail) return;
-    const branch = event.target.closest(".tree-branch-label");
-    if (branch) {
-      onSelect(branch.dataset.ancestor, { revealInTree: true });
-      if (focused) fit();
-      else setFocusMode(true);
-      focusButton.focus({ preventScroll: true });
-      return;
-    }
     const card = event.target.closest(".tree-person");
     if (!card) return;
     const id = card.dataset.person;
@@ -405,11 +438,6 @@ function createFamilyTreeView(container, onSelect) {
   }, { passive: false });
   viewport.addEventListener("keydown", event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if ((event.key === "Enter" || event.key === " ") && event.target.matches(".tree-branch-label")) {
-      event.preventDefault();
-      if (!event.repeat) event.target.click();
-      return;
-    }
     const moves = { ArrowUp: [0, 65], ArrowDown: [0, -65], ArrowLeft: [65, 0], ArrowRight: [-65, 0] };
     if (Object.hasOwn(moves, event.key)) pan(...moves[event.key]);
     else if (event.key === "+" || event.key === "=") zoomFromCenter(1.3);
@@ -477,7 +505,6 @@ function createFamilyTreeView(container, onSelect) {
       const nextCircular = view === "circular";
       const changed = circular !== nextCircular;
       circular = nextCircular;
-      find("tree-branch-instructions").hidden = !circular;
       closeChoices();
       if (!layout || changed) build();
       select(id, !circular);
