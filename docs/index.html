@@ -26,7 +26,7 @@
   <main class="workspace">
     <nav class="view-picker" aria-label="Family tree views">
       <button id="show-directory" type="button" aria-controls="directory" aria-pressed="true">People directory</button>
-      <button id="show-tree" type="button" aria-controls="tree-panel" aria-pressed="false">Full family tree</button>
+      <button id="show-tree" type="button" aria-controls="tree-panel" aria-pressed="false">Linear tree</button>
       <button id="show-circular" type="button" aria-controls="tree-panel" aria-pressed="false">Circular tree</button>
     </nav>
     <noscript><p>Enable JavaScript to browse the family tree.</p></noscript>
@@ -41,7 +41,7 @@
       </div>
       <ul id="people"></ul>
     </aside>
-    <section class="tree-panel" id="tree-panel" aria-label="Full family tree" hidden>
+    <section class="tree-panel" id="tree-panel" aria-label="Linear tree" hidden>
       <div class="tree-toolbar">
         <form id="tree-search-form" class="tree-search" role="search">
           <input id="tree-search" type="search" aria-label="Find a person in the tree" placeholder="Find a person" autocomplete="off" aria-controls="tree-matches">

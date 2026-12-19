@@ -1,6 +1,6 @@
 # Rampur Kalan Family Tree
 
-Browse the people directory, grandparents and immediate family at the [GitHub Pages site](https://riteshsingh.github.io/familytree/). Open [Full family tree](https://riteshsingh.github.io/familytree/?view=tree) to pan, zoom, find someone by name, or select a person to read their details. You can also open `docs/index.html` directly in a browser.
+Browse the people directory, grandparents and immediate family at the [GitHub Pages site](https://riteshsingh.github.io/familytree/). Open [Linear tree](https://riteshsingh.github.io/familytree/?view=tree) to pan, zoom, find someone by name, or select a person to read their details. You can also open `docs/index.html` directly in a browser.
 
 The public site includes names, relationships, life events, notes and source citations. **Download GEDCOM** provides the complete published file, including reviewed changes.
 
