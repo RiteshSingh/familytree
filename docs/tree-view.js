@@ -104,7 +104,7 @@ function createFamilyTreeView(container, onSelect) {
     });
   }
 
-  function drawBranchLabels(svg) {
+  function buildBranchButtons(elements) {
     for (const sector of layout.sectors) {
       const name = data.people.get(sector.ancestorId).displayName;
       const angle = (sector.start + sector.end) / 2;
@@ -113,13 +113,19 @@ function createFamilyTreeView(container, onSelect) {
       const tangent = angle * 180 / Math.PI + 90;
       const rotation = Math.cos(tangent * Math.PI / 180) < 0 ? tangent + 180 : tangent;
       const width = 2 * radius * Math.sin((sector.end - sector.start) / 2);
-      const label = svgElement("text", {
-        class: "tree-branch-label", x, y, transform: `rotate(${rotation} ${x} ${y})`,
-        "text-anchor": "middle", "dominant-baseline": "central"
-      });
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "tree-branch-label";
+      label.dataset.ancestor = sector.ancestorId;
+      label.title = `Focus on the branch of ${name}`;
+      label.setAttribute("aria-label", label.title);
+      label.style.left = `${x}px`;
+      label.style.top = `${y}px`;
+      label.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
+      label.style.setProperty("--branch-label-width", `${width}px`);
       label.style.setProperty("--branch-label-max", `${Math.min(480, width / (name.length * 0.65))}px`);
       label.textContent = name;
-      svg.append(label);
+      elements.append(label);
     }
   }
 
@@ -153,9 +159,9 @@ function createFamilyTreeView(container, onSelect) {
     });
     if (circular) drawCircularGuides(links);
     for (const family of layout.families) routeFamily(family, links);
-    if (circular) drawBranchLabels(links);
     const elements = document.createDocumentFragment();
     elements.append(links);
+    if (circular) buildBranchButtons(elements);
     for (const person of layout.people) {
       const button = document.createElement("button");
       const label = document.createElement("span");
@@ -191,6 +197,7 @@ function createFamilyTreeView(container, onSelect) {
     if (circular) {
       scene.style.setProperty("--tree-overview-stroke", 0.65 / camera.zoom);
       scene.style.setProperty("--tree-branch-label-size", `${14 / camera.zoom}px`);
+      scene.style.setProperty("--tree-branch-label-target", `${20 / camera.zoom}px`);
     }
     zoomLabel.value = Math.round(camera.zoom * 100) + "%";
   }
@@ -377,6 +384,14 @@ function createFamilyTreeView(container, onSelect) {
 
   viewport.addEventListener("click", event => {
     if (dragged && event.detail) return;
+    const branch = event.target.closest(".tree-branch-label");
+    if (branch) {
+      onSelect(branch.dataset.ancestor, { revealInTree: true });
+      if (focused) fit();
+      else setFocusMode(true);
+      focusButton.focus({ preventScroll: true });
+      return;
+    }
     const card = event.target.closest(".tree-person");
     if (!card) return;
     const id = card.dataset.person;
@@ -390,6 +405,11 @@ function createFamilyTreeView(container, onSelect) {
   }, { passive: false });
   viewport.addEventListener("keydown", event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if ((event.key === "Enter" || event.key === " ") && event.target.matches(".tree-branch-label")) {
+      event.preventDefault();
+      if (!event.repeat) event.target.click();
+      return;
+    }
     const moves = { ArrowUp: [0, 65], ArrowDown: [0, -65], ArrowLeft: [65, 0], ArrowRight: [-65, 0] };
     if (Object.hasOwn(moves, event.key)) pan(...moves[event.key]);
     else if (event.key === "+" || event.key === "=") zoomFromCenter(1.3);
@@ -399,8 +419,18 @@ function createFamilyTreeView(container, onSelect) {
     event.preventDefault();
   });
   viewport.addEventListener("focusin", event => {
+    if (!event.target.matches(":focus-visible")) return;
+    if (event.target.matches(".tree-branch-label")) {
+      const label = event.target.getBoundingClientRect();
+      const view = viewport.getBoundingClientRect();
+      if (label.left < view.left || label.right > view.right || label.top < view.top || label.bottom > view.bottom) {
+        pan((view.left + view.right - label.left - label.right) / 2,
+          (view.top + view.bottom - label.top - label.bottom) / 2);
+      }
+      return;
+    }
     const card = cards.get(event.target.dataset.person);
-    if (!card || !event.target.matches(":focus-visible")) return;
+    if (!card) return;
     const { width, height } = size();
     const x = camera.x + card.x * camera.zoom;
     const y = camera.y + card.y * camera.zoom;
@@ -413,15 +443,16 @@ function createFamilyTreeView(container, onSelect) {
   find("tree-zoom-out").addEventListener("click", () => zoomFromCenter(1 / 1.3));
   fitButton.addEventListener("click", fit);
   find("tree-center").addEventListener("click", () => center(activeId));
-  focusButton.addEventListener("click", () => {
+  function setFocusMode(enabled) {
     closeChoices();
-    focused = !focused;
+    focused = enabled;
     focusButton.setAttribute("aria-pressed", String(focused));
     fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
     build();
     select(activeId, !circular);
     if (circular) fit();
-  });
+  }
+  focusButton.addEventListener("click", () => setFocusMode(!focused));
   new ResizeObserver(() => {
     const now = size();
     if (!layout || !now.width || !now.height) return;
@@ -446,6 +477,7 @@ function createFamilyTreeView(container, onSelect) {
       const nextCircular = view === "circular";
       const changed = circular !== nextCircular;
       circular = nextCircular;
+      find("tree-branch-instructions").hidden = !circular;
       closeChoices();
       if (!layout || changed) build();
       select(id, !circular);

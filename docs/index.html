@@ -6,11 +6,11 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script defer src="family-data.js"></script>
   <script defer src="tree-layout.js?v=2"></script>
   <script defer src="tree-circle.js?v=4"></script>
-  <script defer src="tree-view.js?v=4"></script>
+  <script defer src="tree-view.js?v=5"></script>
   <script defer src="propose.js"></script>
   <script defer src="app.js?v=3"></script>
 </head>
@@ -64,7 +64,7 @@
         <div id="tree-scene" class="tree-scene"></div>
       </div>
       <div class="tree-footer">
-        <p id="tree-instructions">Drag or use arrow keys to pan. Scroll, pinch, or use + and − to zoom.</p>
+        <p id="tree-instructions">Drag or use arrow keys to pan. Scroll, pinch, or use + and − to zoom. <span id="tree-branch-instructions" hidden>Select a branch label to focus on it.</span></p>
         <button type="button" id="tree-center">Center on selected person</button>
       </div>
     </section>

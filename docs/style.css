@@ -188,7 +188,7 @@ h2 { font-size: 1.45rem; }
   user-select: none;
 }
 .tree-viewport:focus-visible { outline: 3px solid #a46230; }
-.tree-dragging, .tree-dragging .tree-person { cursor: grabbing; }
+.tree-dragging, .tree-dragging .tree-person, .tree-dragging .tree-branch-label { cursor: grabbing; }
 .tree-scene { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
 .tree-links { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
 .tree-route path { stroke: #788b77; stroke-width: 1.65; fill: none; stroke-linejoin: round; }
@@ -226,13 +226,22 @@ h2 { font-size: 1.45rem; }
 .tree-tone-7 { --branch-color: #976d62; }
 .tree-sector { fill: var(--branch-color); fill-opacity: .18; }
 .tree-branch-label {
-  fill: #263d30;
+  position: absolute;
+  min-height: min(var(--tree-branch-label-target), var(--branch-label-width));
+  padding: 0 .25em;
+  border: 0;
+  border-radius: .25em;
+  background: transparent;
+  color: #263d30;
   font-size: min(var(--tree-branch-label-size, 14px), var(--branch-label-max));
   font-weight: 700;
-  paint-order: stroke;
-  stroke: #f4f5ee;
-  stroke-width: .17em;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: .16em;
 }
+.tree-branch-label:hover, .tree-branch-label:focus-visible { background: #e2ebdf; }
+.tree-branch-label:focus-visible { outline: .16em solid currentColor; }
 .tree-ring { fill: none; stroke: #879988; stroke-opacity: .45; stroke-width: 2; }
 .tree-circular .tree-person { border-color: var(--branch-color, #889987); }
 .tree-overview .tree-circular .tree-person { background: var(--branch-color, #8a9f89); }
