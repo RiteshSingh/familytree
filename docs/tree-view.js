@@ -19,6 +19,7 @@ function createFamilyTreeView(container, onSelect) {
   let activeId;
   let choiceButton;
   let focused = false;
+  let circular = false;
   let atOverview = false;
   let dragged = false;
   let dragOrigin;
@@ -30,7 +31,7 @@ function createFamilyTreeView(container, onSelect) {
     return element;
   }
 
-  function routeFamily({ parents, children }, svg) {
+  function linearRoute({ parents, children }) {
     const members = [...new Set([...parents, ...children])];
     const deepestParent = parents.length ? Math.max(...parents.map(p => p.y + TREE_CARD.height)) : 0;
     const nearestChild = children.length ? Math.min(...children.map(p => p.y)) : Infinity;
@@ -40,10 +41,77 @@ function createFamilyTreeView(container, onSelect) {
       .concat(children.map(p => `M ${p.x} ${p.y} V ${rail}`));
     const left = Math.min(...xs);
     const right = Math.max(...xs);
+    return {
+      path: [...stems, `M ${left} ${rail} H ${right}`].join(" "), x: (left + right) / 2, y: rail
+    };
+  }
+
+  function polarPoint(radius, angle) {
+    return [layout.center + radius * Math.cos(angle), layout.center + radius * Math.sin(angle)];
+  }
+
+  function arc(radius, start, end, move = "M") {
+    const large = Number(Math.abs(end - start) > Math.PI);
+    const clockwise = Number(end > start);
+    return `${move} ${polarPoint(radius, start)} A ${radius} ${radius} 0 ${large} ${clockwise} ${polarPoint(radius, end)}`;
+  }
+
+  function circularRoute({ parents, children }, members) {
+    const angles = members.filter(person => person.radius).map(person => person.angle).sort((a, b) => a - b);
+    let start = angles[0];
+    let end = angles.at(-1);
+    let largestGap = start + FULL_TURN - end;
+    // Cut the arc at the largest gap so neighbors on either side of the seam stay connected.
+    for (const [index, angle] of angles.entries()) {
+      const gap = angles[index + 1] - angle;
+      if (gap > largestGap) {
+        largestGap = gap;
+        start = angles[index + 1];
+        end = angle + FULL_TURN;
+      }
+    }
+    const outerParent = Math.max(0, ...parents.map(person => person.radius));
+    const innerChild = Math.min(...children.map(person => person.radius));
+    let rail = outerParent + 34;
+    if (!parents.length) rail = Math.max(12, innerChild - 34);
+    else if (innerChild > outerParent && children.length) rail = Math.min(outerParent + 50, (outerParent + innerChild) / 2);
+    const middle = (start + end) / 2;
+    const stems = members.map(person => {
+      const angle = person.radius ? person.angle : middle;
+      return `M ${person.x} ${person.y + TREE_CARD.height / 2} L ${polarPoint(rail, angle)}`;
+    });
+    const [x, y] = polarPoint(rail, middle);
+    return { path: [...stems, arc(rail, start, end)].join(" "), x, y };
+  }
+
+  function drawCircularGuides(svg) {
+    const { radii, center, sectors, cardRadius } = layout;
+    for (const sector of sectors) {
+      const radii = sector.people.map(person => person.radius);
+      const inner = Math.max(0, Math.min(...radii) - cardRadius - 12);
+      const outer = Math.max(...radii) + cardRadius + 28;
+      const { start, end, index } = sector;
+      const edge = inner ? arc(inner, end, start, "L") : `L ${center} ${center}`;
+      svg.append(svgElement("path", {
+        class: `tree-sector tree-tone-${index}`, d: `${arc(outer, start, end)} ${edge} Z`
+      }));
+    }
+    const interval = Math.ceil(radii.length / 12);
+    radii.forEach((radius, index) => {
+      if (index % interval === 0 || index === radii.length - 1) {
+        svg.append(svgElement("circle", { class: "tree-ring", cx: center, cy: center, r: radius }));
+      }
+    });
+  }
+
+  function routeFamily(family, svg) {
+    const members = [...new Set([...family.parents, ...family.children])];
+    if (members.length < 2) return;
+    const { path, x, y } = circular ? circularRoute(family, members) : linearRoute(family);
     const group = svgElement("g", { class: "tree-route" });
     group.append(
-      svgElement("path", { d: [...stems, `M ${left} ${rail} H ${right}`].join(" ") }),
-      svgElement("circle", { cx: (left + right) / 2, cy: rail, r: 3.3 })
+      svgElement("path", { d: path }),
+      svgElement("circle", { cx: x, cy: y, r: 3.3 })
     );
     svg.append(group);
     for (const person of members) {
@@ -54,14 +122,17 @@ function createFamilyTreeView(container, onSelect) {
 
   function build() {
     const { people, families } = focused ? focusFamilyBranch(data.people, activeId) : data;
-    layout = layoutFamilyTree(people, families);
+    layout = circular ? layoutCircularTree(people, families) : layoutFamilyTree(people, families);
     cards.clear();
     routesByPerson.clear();
+    scene.classList.toggle("tree-circular", circular);
+    viewport.classList.toggle("tree-circular-viewport", circular);
     scene.style.width = layout.width + "px";
     scene.style.height = layout.height + "px";
     const links = svgElement("svg", {
       class: "tree-links", width: layout.width, height: layout.height, "aria-hidden": "true"
     });
+    if (circular) drawCircularGuides(links);
     for (const family of layout.families) routeFamily(family, links);
     const elements = document.createDocumentFragment();
     elements.append(links);
@@ -72,6 +143,7 @@ function createFamilyTreeView(container, onSelect) {
       button.append(label);
       button.type = "button";
       button.className = "tree-person";
+      if (person.sector !== undefined) button.classList.add(`tree-tone-${person.sector}`);
       button.dataset.person = person.id;
       button.title = label.textContent;
       button.style.left = person.x - TREE_CARD.width / 2 + "px";
@@ -96,6 +168,7 @@ function createFamilyTreeView(container, onSelect) {
     camera.y = bounded(camera.y, height, layout.height * camera.zoom);
     scene.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     viewport.classList.toggle("tree-overview", camera.zoom < 0.46);
+    if (circular) scene.style.setProperty("--tree-overview-stroke", 0.65 / camera.zoom);
     zoomLabel.value = Math.round(camera.zoom * 100) + "%";
   }
 
@@ -323,7 +396,8 @@ function createFamilyTreeView(container, onSelect) {
     focusButton.setAttribute("aria-pressed", String(focused));
     fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
     build();
-    select(activeId, true);
+    select(activeId, !circular);
+    if (circular) fit();
   });
   new ResizeObserver(() => {
     const now = size();
@@ -345,9 +419,14 @@ function createFamilyTreeView(container, onSelect) {
       atOverview = false;
       camera.zoom = 1;
     },
-    show(id) {
-      if (!layout) build();
-      select(id, true);
+    show(id, view) {
+      const nextCircular = view === "circular";
+      const changed = circular !== nextCircular;
+      circular = nextCircular;
+      closeChoices();
+      if (!layout || changed) build();
+      select(id, !circular);
+      if (circular) fit();
       previousSize = size();
     },
     select

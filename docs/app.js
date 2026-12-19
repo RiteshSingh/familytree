@@ -6,9 +6,14 @@ const directory = byId("people");
 const treeSearch = byId("tree-search");
 const treeMatches = byId("tree-matches");
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const viewButtons = new Map([
+  ["directory", byId("show-directory")],
+  ["tree", byId("show-tree")],
+  ["circular", byId("show-circular")]
+]);
 let tree;
 let selected;
-let treeOpen = new URLSearchParams(location.search).get("view") === "tree";
+let view = viewFromUrl();
 const familyTreeView = createFamilyTreeView(byId("tree-panel"), (id, { revealInTree = false } = {}) => {
   selectPerson(id, { revealInTree });
   if (!revealInTree && matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
@@ -103,19 +108,27 @@ function goToTreeMatch(id) {
   byId("tree-viewport").focus({ preventScroll: true });
 }
 
-function setTreeView(open, updateUrl = false) {
-  treeOpen = open;
+function viewFromUrl() {
+  const requested = new URLSearchParams(location.search).get("view");
+  return viewButtons.has(requested) ? requested : "directory";
+}
+
+function setView(nextView, updateUrl = false) {
+  view = nextView;
+  const open = view !== "directory";
   byId("directory").hidden = open;
   byId("tree-panel").hidden = !open;
-  byId("show-directory").setAttribute("aria-pressed", String(!open));
-  byId("show-tree").setAttribute("aria-pressed", String(open));
+  for (const [name, button] of viewButtons) button.setAttribute("aria-pressed", String(name === view));
   byId("back-to-tree").hidden = !open;
   document.querySelector(".workspace").classList.toggle("workspace-tree", open);
-  if (open) familyTreeView.show(selected);
+  if (open) {
+    byId("tree-panel").setAttribute("aria-label", viewButtons.get(view).textContent);
+    familyTreeView.show(selected, view);
+  }
   treeMatches.hidden = true;
   if (updateUrl && location.protocol !== "file:") {
     const url = new URL(location.href);
-    if (open) url.searchParams.set("view", "tree");
+    if (open) url.searchParams.set("view", view);
     else url.searchParams.delete("view");
     history.replaceState(history.state, "", url);
   }
@@ -247,7 +260,7 @@ function selectPerson(id, { moveFocus = false, updateUrl = true, revealInTree = 
   renderPedigree(person, parents);
   renderRelationships(person, parents);
   updateCurrentPerson();
-  familyTreeView.select(id, treeOpen && revealInTree);
+  familyTreeView.select(id, view !== "directory" && revealInTree);
   if (updateUrl && location.hash !== "#" + id) location.hash = id;
   if (moveFocus) byId("profile-name").focus();
 }
@@ -263,7 +276,7 @@ function loadTree(data) {
   const first = linked || tree.ordered.find(person => person.name && person.childOf.length && person.parentIn.length) ||
     tree.ordered[0];
   selectPerson(first.id, { updateUrl: false });
-  setTreeView(treeOpen);
+  setView(view);
 }
 
 search.addEventListener("input", renderDirectory);
@@ -284,13 +297,12 @@ byId("tree-search-form").addEventListener("keydown", event => {
   treeMatches.hidden = true;
   treeSearch.focus();
 });
-byId("show-directory").addEventListener("click", () => setTreeView(false, true));
-byId("show-tree").addEventListener("click", () => setTreeView(true, true));
+for (const [name, button] of viewButtons) button.addEventListener("click", () => setView(name, true));
 byId("back-to-tree").addEventListener("click", () => byId("tree-viewport").focus());
 window.addEventListener("popstate", () => {
   if (location.protocol === "file:") return;
-  const open = new URLSearchParams(location.search).get("view") === "tree";
-  if (open !== treeOpen) setTreeView(open);
+  const nextView = viewFromUrl();
+  if (nextView !== view) setView(nextView);
 });
 window.addEventListener("hashchange", () => {
   const id = location.hash.slice(1);

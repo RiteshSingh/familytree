@@ -6,12 +6,13 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
   <script defer src="family-data.js"></script>
   <script defer src="tree-layout.js?v=2"></script>
-  <script defer src="tree-view.js?v=2"></script>
+  <script defer src="tree-circle.js"></script>
+  <script defer src="tree-view.js?v=3"></script>
   <script defer src="propose.js"></script>
-  <script defer src="app.js?v=2"></script>
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
   <header class="site-header">
@@ -26,6 +27,7 @@
     <nav class="view-picker" aria-label="Family tree views">
       <button id="show-directory" type="button" aria-controls="directory" aria-pressed="true">People directory</button>
       <button id="show-tree" type="button" aria-controls="tree-panel" aria-pressed="false">Full family tree</button>
+      <button id="show-circular" type="button" aria-controls="tree-panel" aria-pressed="false">Circular tree</button>
     </nav>
     <noscript><p>Enable JavaScript to browse the family tree.</p></noscript>
     <aside id="directory" class="directory" aria-labelledby="directory-title">

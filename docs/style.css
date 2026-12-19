@@ -103,6 +103,7 @@ h2 { font-size: 1.45rem; }
 .view-picker {
   grid-column: 1 / -1;
   display: flex;
+  flex-wrap: wrap;
   gap: .35rem;
   justify-self: start;
   padding: .22rem;
@@ -214,6 +215,25 @@ h2 { font-size: 1.45rem; }
 .tree-overview .tree-person span { opacity: 0; }
 .tree-overview .tree-person:hover { background: #556f58; }
 .tree-overview .tree-person[aria-current="true"] { background: #294636; }
+.tree-circular-viewport { background: #f4f5ee; }
+.tree-tone-0 { --branch-color: #608772; }
+.tree-tone-1 { --branch-color: #976946; }
+.tree-tone-2 { --branch-color: #657d9f; }
+.tree-tone-3 { --branch-color: #94728b; }
+.tree-tone-4 { --branch-color: #637f89; }
+.tree-tone-5 { --branch-color: #8c7945; }
+.tree-tone-6 { --branch-color: #867ba0; }
+.tree-tone-7 { --branch-color: #976d62; }
+.tree-sector { fill: var(--branch-color); fill-opacity: .18; }
+.tree-ring { fill: none; stroke: #879988; stroke-opacity: .45; stroke-width: 2; }
+.tree-circular .tree-person { border-color: var(--branch-color, #889987); }
+.tree-overview .tree-circular .tree-person { background: var(--branch-color, #8a9f89); }
+.tree-overview .tree-circular .tree-person:hover { background: #556f58; }
+.tree-circular .tree-person[aria-current="true"] { background: #294636; border-color: #243d2e; }
+.tree-overview .tree-circular .tree-person[aria-current="true"] { outline: 14px solid #fffefa; }
+.tree-overview .tree-circular .tree-route path { stroke-width: var(--tree-overview-stroke); }
+.tree-overview .tree-circular .tree-route-active path { stroke-width: calc(var(--tree-overview-stroke) * 1.8); }
+.tree-overview .tree-ring { stroke-width: calc(var(--tree-overview-stroke) * .75); }
 .tree-footer { color: var(--muted); font-size: .78rem; }
 #back-to-tree { display: none; }
 @media (min-width: 61.01rem) and (min-height: 38rem) {
