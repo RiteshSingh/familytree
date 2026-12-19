@@ -1,6 +1,6 @@
 "use strict";
 
-function createFamilyTreeView(container, onSelect) {
+function createFamilyTreeView(container, { onSelect, onFocusChange }) {
   const find = id => container.querySelector("#" + id);
   const display = find("tree-display");
   const branchPicker = find("tree-branch-picker");
@@ -523,7 +523,7 @@ function createFamilyTreeView(container, onSelect) {
     const branch = event.target.closest("button[data-ancestor]");
     if (!branch || (dragged && event.detail && viewport.contains(branch))) return;
     onSelect(branch.dataset.ancestor);
-    setFocusMode(true);
+    onFocusChange(true);
     focusButton.focus({ preventScroll: true });
   });
   display.addEventListener("keydown", event => {
@@ -581,16 +581,7 @@ function createFamilyTreeView(container, onSelect) {
   find("tree-zoom-out").addEventListener("click", () => zoomFromCenter(1 / 1.3));
   fitButton.addEventListener("click", fit);
   find("tree-center").addEventListener("click", () => center(activeId));
-  function setFocusMode(enabled) {
-    closeChoices();
-    focused = enabled;
-    focusButton.setAttribute("aria-pressed", String(focused));
-    fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
-    build();
-    select(activeId, focused || !circular);
-    if (!focused && circular) fit();
-  }
-  focusButton.addEventListener("click", () => setFocusMode(!focused));
+  focusButton.addEventListener("click", () => onFocusChange(!focused));
   new ResizeObserver(() => {
     const now = size();
     if (!layout || !now.width || !now.height) return;
@@ -611,10 +602,13 @@ function createFamilyTreeView(container, onSelect) {
       atOverview = false;
       camera.zoom = 1;
     },
-    show(id, view) {
+    show(id, view, focusEnabled) {
       const nextCircular = view === "circular";
-      const changed = circular !== nextCircular;
+      const changed = circular !== nextCircular || focused !== focusEnabled;
       circular = nextCircular;
+      focused = focusEnabled;
+      focusButton.setAttribute("aria-pressed", String(focused));
+      fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
       closeChoices();
       if (!layout || changed) build();
       select(id, focused || !circular);

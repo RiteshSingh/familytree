@@ -14,9 +14,17 @@ const viewButtons = new Map([
 let tree;
 let selected;
 let view = viewFromUrl();
-const familyTreeView = createFamilyTreeView(byId("tree-panel"), (id, { revealInTree = false } = {}) => {
-  selectPerson(id, { revealInTree });
-  if (!revealInTree && matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
+let focusMode = view !== "directory" && focusFromUrl();
+const familyTreeView = createFamilyTreeView(byId("tree-panel"), {
+  onSelect(id, { revealInTree = false } = {}) {
+    selectPerson(id, { revealInTree });
+    if (!revealInTree && matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
+  },
+  onFocusChange(enabled) {
+    focusMode = enabled;
+    familyTreeView.show(selected, view, focusMode);
+    updateTreeUrl();
+  }
 });
 
 function node(tag, text, className) {
@@ -114,6 +122,24 @@ function viewFromUrl() {
   return viewButtons.has(requested) ? requested : "directory";
 }
 
+function focusFromUrl() {
+  return new URLSearchParams(location.search).get("focus") === "1";
+}
+
+function updateTreeUrl() {
+  if (location.protocol === "file:") return;
+  const url = new URL(location.href);
+  if (view !== "directory") url.searchParams.set("view", view);
+  else url.searchParams.delete("view");
+  if (view !== "directory" && focusMode) {
+    url.searchParams.set("focus", "1");
+    url.hash = selected;
+  } else {
+    url.searchParams.delete("focus");
+  }
+  history.replaceState(history.state, "", url);
+}
+
 function setView(nextView, updateUrl = false) {
   view = nextView;
   const open = view !== "directory";
@@ -124,15 +150,10 @@ function setView(nextView, updateUrl = false) {
   document.querySelector(".workspace").classList.toggle("workspace-tree", open);
   if (open) {
     byId("tree-panel").setAttribute("aria-label", viewButtons.get(view).textContent);
-    familyTreeView.show(selected, view);
+    familyTreeView.show(selected, view, focusMode);
   }
   treeMatches.hidden = true;
-  if (updateUrl && location.protocol !== "file:") {
-    const url = new URL(location.href);
-    if (open) url.searchParams.set("view", view);
-    else url.searchParams.delete("view");
-    history.replaceState(history.state, "", url);
-  }
+  if (updateUrl) updateTreeUrl();
 }
 
 function renderDirectory() {
@@ -280,6 +301,12 @@ function loadTree(data) {
   setView(view);
 }
 
+function restoreSelectedPerson() {
+  const id = location.hash.slice(1);
+  if (id && id !== selected) selectPerson(id, { updateUrl: false });
+  if (!id) loadTree(window.publicFamily);
+}
+
 search.addEventListener("input", renderDirectory);
 byId("add-person").addEventListener("click", () => openRecordProposal({ kind: "add" }));
 treeSearch.addEventListener("input", renderTreeMatches);
@@ -303,13 +330,13 @@ byId("back-to-tree").addEventListener("click", () => byId("tree-viewport").focus
 window.addEventListener("popstate", () => {
   if (location.protocol === "file:") return;
   const nextView = viewFromUrl();
-  if (nextView !== view) setView(nextView);
+  const nextFocus = nextView === "directory" ? focusMode : focusFromUrl();
+  if (nextView === view && nextFocus === focusMode) return;
+  focusMode = nextFocus;
+  setView(nextView);
+  restoreSelectedPerson();
 });
-window.addEventListener("hashchange", () => {
-  const id = location.hash.slice(1);
-  if (id && id !== selected) selectPerson(id, { updateUrl: false });
-  if (!id) loadTree(window.publicFamily);
-});
+window.addEventListener("hashchange", restoreSelectedPerson);
 
 loadTree(window.publicFamily);
 const requestedChange = new URLSearchParams(location.search).get("change");
