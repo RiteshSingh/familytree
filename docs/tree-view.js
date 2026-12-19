@@ -38,11 +38,16 @@ function createFamilyTreeView(container, onSelect) {
     return element;
   }
 
-  function linearRoute({ parents, children }) {
-    const members = [...new Set([...parents, ...children])];
+  function linearRoute(family) {
+    const { parents, children } = family;
     const deepestParent = parents.length ? Math.max(...parents.map(p => p.y + TREE_CARD.height)) : 0;
     const nearestChild = children.length ? Math.min(...children.map(p => p.y)) : Infinity;
     const rail = children.length ? Math.max(deepestParent + 12, nearestChild - 26) : deepestParent + 21;
+    return routeAlongRow(family, rail);
+  }
+
+  function routeAlongRow({ parents, children }, rail) {
+    const members = [...new Set([...parents, ...children])];
     const xs = members.map(person => person.x);
     const stems = parents.map(p => `M ${p.x} ${p.y + TREE_CARD.height} V ${rail}`)
       .concat(children.map(p => `M ${p.x} ${p.y} V ${rail}`));
@@ -205,7 +210,13 @@ function createFamilyTreeView(container, onSelect) {
     return group;
   }
 
-  function focusedCircleRoute(members) {
+  function focusedCircleRoute(family, members) {
+    const { parents, children } = family;
+    if (parents.length && children.length) {
+      const parentBottom = Math.max(...parents.map(person => person.y + TREE_CARD.height));
+      const childTop = Math.min(...children.map(person => person.y));
+      if (childTop - parentBottom >= 20) return routeAlongRow(family, (parentBottom + childTop) / 2);
+    }
     const x = members.reduce((sum, person) => sum + person.x, 0) / members.length;
     const y = members.reduce((sum, person) => sum + person.y + TREE_CARD.height / 2, 0) / members.length;
     const path = members.map(person => `M ${person.x} ${person.y + TREE_CARD.height / 2} L ${x} ${y}`).join(" ");
@@ -216,7 +227,7 @@ function createFamilyTreeView(container, onSelect) {
     const members = [...new Set([...family.parents, ...family.children])];
     if (members.length < 2) return;
     const { path, x, y } = !circular ? linearRoute(family)
-      : focused ? focusedCircleRoute(members) : circularRoute(family, members);
+      : focused ? focusedCircleRoute(family, members) : circularRoute(family, members);
     const group = svgElement("g", { class: "tree-route" });
     group.append(
       svgElement("path", { d: path }),
