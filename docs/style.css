@@ -44,6 +44,8 @@ h1 span { color: #e0c5a3; }
 .proposal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem 1rem; }
 #both-parents, #other-parent-choice { row-gap: 0; margin-bottom: .8rem; }
 #parents-name-hint, #other-parent-hint { font-size: .85rem; }
+.parent-profile { min-width: 0; padding: 0; margin: 0 0 .65rem; border: 0; }
+.parent-profile summary { cursor: pointer; margin-bottom: .45rem; font-size: .9rem; font-weight: 650; }
 #relationship-marriage { min-width: 0; padding: .45rem .7rem .15rem; margin: 0 0 .8rem; border: 1px solid var(--rule); border-radius: .38rem; }
 #relationship-marriage legend { font-weight: 600; }
 .proposal-wide { grid-column: 1 / -1; }

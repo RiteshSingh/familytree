@@ -86,30 +86,44 @@
     <form id="record-proposal">
       <label id="relative-choice" hidden>Person to link <select id="relative-person"></select></label>
       <div class="proposal-fields" id="proposal-fields"></div>
+      <div id="relative-ancestry"></div>
       <div class="proposal-fields" id="both-parents" hidden>
-        <h3 class="proposal-wide" id="partner-parents-heading" hidden>Partner’s parents</h3>
         <div>
           <label>Mother <select id="mother-person"></select></label>
           <label id="mother-name-choice">New mother's name <input id="mother-name" maxlength="160" placeholder="Asha /Singh/" aria-describedby="parents-name-hint"></label>
+          <fieldset class="parent-profile" id="mother-profile" hidden disabled>
+            <details><summary>Mother’s details</summary>
+              <div class="proposal-fields" id="mother-fields"></div>
+              <label>Mother’s notes <textarea id="mother-note" maxlength="1500" rows="3"></textarea></label>
+              <div id="mother-ancestry"></div>
+            </details>
+          </fieldset>
         </div>
         <div>
           <label>Father <select id="father-person"></select></label>
           <label id="father-name-choice">New father's name <input id="father-name" maxlength="160" placeholder="Amar /Singh/" aria-describedby="parents-name-hint"></label>
+          <fieldset class="parent-profile" id="father-profile" hidden disabled>
+            <details><summary>Father’s details</summary>
+              <div class="proposal-fields" id="father-fields"></div>
+              <label>Father’s notes <textarea id="father-note" maxlength="1500" rows="3"></textarea></label>
+              <div id="father-ancestry"></div>
+            </details>
+          </fieldset>
         </div>
         <p class="muted proposal-wide" id="parents-name-hint">Put slashes around the surname, as in Asha /Singh/.</p>
-        <label class="proposal-wide" id="partner-parent-family-choice" hidden>Parents’ family <select id="partner-parent-family"></select></label>
       </div>
       <label id="parent-choice" hidden>Family <select id="proposal-parent" aria-describedby="family-choice-hint"></select><small id="family-choice-hint" hidden></small></label>
       <div class="proposal-fields" id="other-parent-choice" hidden>
-        <label>Child’s other parent <select id="other-parent-person" aria-describedby="other-parent-hint"></select></label>
+        <label><span id="other-parent-label">Other parent</span><select id="other-parent-person" aria-describedby="other-parent-hint"></select></label>
+        <label id="other-parent-role-choice" hidden>Parent role <select id="other-parent-role"><option value="mother">Mother</option><option value="father">Father</option></select></label>
         <label id="other-parent-name-choice" hidden>Other parent’s name <input id="other-parent-name" maxlength="160" placeholder="Asha /Singh/"></label>
         <p class="muted proposal-wide" id="other-parent-hint" hidden>The other parent will also be linked to any children already in this family.</p>
       </div>
       <fieldset id="relationship-marriage" hidden>
         <legend id="marriage-heading">Marriage</legend>
         <div class="proposal-fields" id="child-partner-choice" hidden>
-          <label>Child’s partner <select id="child-partner-person"></select></label>
-          <label id="child-partner-name-choice" hidden>Child’s partner’s name <input id="child-partner-name" maxlength="160" placeholder="Asha /Singh/"></label>
+          <label><span id="relative-partner-label">Partner</span><select id="child-partner-person"></select></label>
+          <label id="child-partner-name-choice" hidden>New partner’s name <input id="child-partner-name" maxlength="160" placeholder="Asha /Singh/"></label>
         </div>
         <div class="proposal-fields">
           <label>Marriage date <input id="marriage-date" maxlength="160" placeholder="7 JUN 1991"></label>
@@ -129,5 +143,18 @@
       </details>
     </section>
   </dialog>
+  <template id="ancestry-template">
+    <fieldset class="parent-profile">
+      <details><summary>Parents</summary>
+        <div class="proposal-fields">
+          <label>Mother <select data-person="mother"></select></label>
+          <label data-name-choice="mother" hidden>New mother’s name <input data-name="mother" maxlength="160" placeholder="Asha /Singh/"></label>
+          <label>Father <select data-person="father"></select></label>
+          <label data-name-choice="father" hidden>New father’s name <input data-name="father" maxlength="160" placeholder="Amar /Singh/"></label>
+          <label class="proposal-wide" data-family-choice hidden>Parents’ family <select data-family></select></label>
+        </div>
+      </details>
+    </fieldset>
+  </template>
 </body>
 </html>
