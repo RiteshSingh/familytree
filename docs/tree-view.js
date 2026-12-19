@@ -7,6 +7,8 @@ function createFamilyTreeView(container, onSelect) {
   const zoomLabel = find("tree-zoom-level");
   const fitButton = find("tree-fit");
   const focusButton = find("tree-focus");
+  const navigation = find("tree-navigation");
+  const choices = find("tree-relative-choices");
   const svgNamespace = "http://www.w3.org/2000/svg";
   const pointers = new Map();
   const cards = new Map();
@@ -15,6 +17,7 @@ function createFamilyTreeView(container, onSelect) {
   let data;
   let layout;
   let activeId;
+  let choiceButton;
   let focused = false;
   let atOverview = false;
   let dragged = false;
@@ -127,6 +130,7 @@ function createFamilyTreeView(container, onSelect) {
     cards.get(id)?.button.setAttribute("aria-current", "true");
     for (const route of routesByPerson.get(id) || []) route.classList.add("tree-route-active");
     if (changed) {
+      closeChoices();
       const person = data.people.get(id);
       updateParents(person);
       updateChildren(person);
@@ -136,43 +140,76 @@ function createFamilyTreeView(container, onSelect) {
     if (restoreFocus) cards.get(id)?.button.focus({ preventScroll: true });
   }
 
-  function relativeNavigation(buttonId, choicesId, from, role) {
+  function closeChoices() {
+    if (!choiceButton) return;
+    choiceButton.setAttribute("aria-expanded", "false");
+    choices.hidden = true;
+    choiceButton = null;
+  }
+
+  function goToRelative(id) {
+    onSelect(id, { revealInTree: true });
+    cards.get(id)?.button.focus({ preventScroll: true });
+  }
+
+  function relativeNavigation(buttonId, from, role) {
     const button = find(buttonId);
-    const choices = find(choicesId);
     let ids = [];
 
-    function goTo(id) {
-      onSelect(id, { revealInTree: true });
-      cards.get(id)?.button.focus({ preventScroll: true });
-    }
-
     button.addEventListener("click", () => {
-      if (ids.length === 1) goTo(ids[0]);
-    });
+      const wasOpen = choiceButton === button;
+      closeChoices();
+      if (ids.length === 1) {
+        goToRelative(ids[0]);
+        return;
+      }
+      if (wasOpen || !ids.length) return;
 
-    return person => {
-      choices.hidePopover();
-      ids = person ? getRelativeIds(data.people, person, from, role) : [];
-      button.disabled = !ids.length;
-      if (ids.length > 1) button.setAttribute("popovertarget", choices.id);
-      else button.removeAttribute("popovertarget");
-
-      const items = ids.length > 1 ? ids.map(id => {
+      choices.replaceChildren(...ids.map(id => {
         const item = document.createElement("li");
         const choice = document.createElement("button");
         choice.type = "button";
         choice.className = "person-button";
         choice.textContent = data.people.get(id).displayName;
-        choice.addEventListener("click", () => goTo(id));
+        choice.addEventListener("click", () => goToRelative(id));
         item.append(choice);
         return item;
-      }) : [];
-      choices.replaceChildren(...items);
+      }));
+      choiceButton = button;
+      button.setAttribute("aria-expanded", "true");
+      choices.setAttribute("aria-labelledby", button.id);
+      choices.hidden = false;
+      choices.querySelector("button").focus({ preventScroll: true });
+    });
+
+    return person => {
+      ids = person ? getRelativeIds(data.people, person, from, role) : [];
+      button.disabled = !ids.length;
+      if (ids.length > 1) {
+        button.setAttribute("aria-expanded", "false");
+        button.setAttribute("aria-controls", choices.id);
+      } else {
+        button.removeAttribute("aria-expanded");
+        button.removeAttribute("aria-controls");
+      }
     };
   }
 
-  const updateParents = relativeNavigation("tree-parents", "tree-parent-choices", "childOf", "parents");
-  const updateChildren = relativeNavigation("tree-children", "tree-child-choices", "parentIn", "children");
+  const updateParents = relativeNavigation("tree-parents", "childOf", "parents");
+  const updateChildren = relativeNavigation("tree-children", "parentIn", "children");
+
+  navigation.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !choiceButton) return;
+    choiceButton.focus({ preventScroll: true });
+    closeChoices();
+    event.preventDefault();
+  });
+  navigation.addEventListener("focusout", event => {
+    if (!navigation.contains(event.relatedTarget)) closeChoices();
+  });
+  document.addEventListener("click", event => {
+    if (!navigation.contains(event.target)) closeChoices();
+  });
 
   function zoomAt(factor, from, to = from) {
     const zoom = Math.min(2, Math.max(fitZoom(size()), camera.zoom * factor));
@@ -281,6 +318,7 @@ function createFamilyTreeView(container, onSelect) {
   fitButton.addEventListener("click", fit);
   find("tree-center").addEventListener("click", () => center(activeId));
   focusButton.addEventListener("click", () => {
+    closeChoices();
     focused = !focused;
     focusButton.setAttribute("aria-pressed", String(focused));
     fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";

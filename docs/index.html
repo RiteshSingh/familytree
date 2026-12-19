@@ -6,12 +6,12 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <script defer src="family-data.js"></script>
-  <script defer src="tree-layout.js"></script>
-  <script defer src="tree-view.js"></script>
+  <script defer src="tree-layout.js?v=2"></script>
+  <script defer src="tree-view.js?v=2"></script>
   <script defer src="propose.js"></script>
-  <script defer src="app.js"></script>
+  <script defer src="app.js?v=2"></script>
 </head>
 <body>
   <header class="site-header">
@@ -51,12 +51,11 @@
           <button type="button" id="tree-zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="tree-fit">Fit whole tree</button>
         </div>
-        <div class="tree-controls" role="group" aria-label="Branch navigation">
+        <div class="tree-controls tree-navigation" id="tree-navigation" role="group" aria-label="Branch navigation">
           <button type="button" id="tree-parents" disabled><span aria-hidden="true">↑</span> Parents</button>
-          <ul id="tree-parent-choices" class="tree-relative-choices" aria-label="Parents" popover></ul>
           <button type="button" id="tree-children" disabled><span aria-hidden="true">↓</span> Children</button>
-          <ul id="tree-child-choices" class="tree-relative-choices" aria-label="Children" popover></ul>
           <button type="button" id="tree-focus" aria-pressed="false" aria-controls="tree-scene" title="Show only the selected person's branch" disabled>Focus mode</button>
+          <ul id="tree-relative-choices" class="tree-matches" hidden></ul>
         </div>
       </div>
       <div class="tree-viewport" id="tree-viewport" role="region" tabindex="0" aria-label="Interactive family tree" aria-describedby="tree-instructions">
