@@ -42,8 +42,10 @@ h1 span { color: #e0c5a3; }
 .proposal-dialog::backdrop { background: #202a21aa; }
 .proposal-intro { margin-block: .75rem 1.2rem; color: var(--muted); line-height: 1.5; }
 .proposal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem 1rem; }
-#both-parents { row-gap: 0; margin-bottom: .8rem; }
-#parents-name-hint { font-size: .85rem; }
+#both-parents, #other-parent-choice { row-gap: 0; margin-bottom: .8rem; }
+#parents-name-hint, #other-parent-hint { font-size: .85rem; }
+#relationship-marriage { min-width: 0; padding: .45rem .7rem .15rem; margin: 0 0 .8rem; border: 1px solid var(--rule); border-radius: .38rem; }
+#relationship-marriage legend { font-weight: 600; }
 .proposal-wide { grid-column: 1 / -1; }
 .proposal-page label { display: grid; gap: .25rem; margin-bottom: .55rem; font-size: .9rem; font-weight: 600; }
 .proposal-page input, .proposal-page select, .proposal-page textarea {

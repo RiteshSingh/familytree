@@ -19,9 +19,12 @@ const recordProposalDialog = (() => {
   const fields = byId("proposal-fields");
   const parents = byId("proposal-parent");
   const relatives = byId("relative-person");
-  const parentInputs = ["mother", "father"].map(role => ({
-    role, person: byId(role + "-person"), name: byId(role + "-name"), nameChoice: byId(role + "-name-choice")
-  }));
+  const personInputs = role => ({ person: byId(role + "-person"), name: byId(role + "-name"), nameChoice: byId(role + "-name-choice") });
+  const parentInputs = ["mother", "father"].map(personInputs);
+  const otherParent = personInputs("other-parent");
+  const childPartner = personInputs("child-partner");
+  const parentsFamily = byId("partner-parent-family");
+  const marriageInputs = { marriageDate: byId("marriage-date"), marriagePlace: byId("marriage-place") };
   const familyHint = byId("family-choice-hint");
   const ready = byId("proposal-ready");
   const status = byId("proposal-status");
@@ -44,42 +47,85 @@ const recordProposalDialog = (() => {
     select.append(item);
   }
 
-  function populatePeople(select, subjectId) {
+  function populatePeople(select, subjectId, optional = false) {
     select.replaceChildren();
-    option(select, "", "Create a new person");
+    if (optional) option(select, "", "Not specified");
+    option(select, optional ? "new" : "", "Create a new person");
     const sorted = [...people.keys()].filter(id => id !== subjectId)
       .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
     for (const id of sorted) option(select, id, nameOf(id) + " · " + id);
   }
 
+  function showName({ person, name, nameChoice }, visible) {
+    nameChoice.hidden = !visible;
+    name.disabled = !visible;
+    name.required = visible;
+  }
+
+  function readPerson({ person, name }) {
+    if (name.required) return { name: name.value.trim() };
+    if (person.value) return { id: person.value };
+    return undefined;
+  }
+
   function renderParentFamilies() {
-    for (const { person, name, nameChoice } of parentInputs) {
-      nameChoice.hidden = Boolean(person.value);
-      name.disabled = nameChoice.hidden;
-      name.required = !nameChoice.hidden;
-    }
+    const paired = selection.kind === "parents";
+    const visible = !byId("both-parents").hidden;
+    for (const input of parentInputs) showName(input, visible && input.person.value === (paired ? "" : "new"));
     byId("parents-name-hint").hidden = parentInputs.every(({ nameChoice }) => nameChoice.hidden);
+    if (!visible) return;
     const [mother, father] = parentInputs.map(({ person }) => person.value);
     const subject = selection.record.id;
-    const previous = parents.value;
-    parents.replaceChildren();
+    const select = paired ? parents : parentsFamily;
+    const previous = select.value;
+    select.replaceChildren();
     for (const family of families.values()) {
       const { WIFE, HUSB } = family.editor.slots;
       const samePartners = WIFE && HUSB && WIFE === mother && HUSB === father;
-      const canComplete = family.children.includes(subject) && (WIFE || HUSB) && (!WIFE || WIFE === mother) && (!HUSB || HUSB === father);
+      const canComplete = paired && family.children.includes(subject) && (WIFE || HUSB) && (!WIFE || WIFE === mother) && (!HUSB || HUSB === father);
       if (samePartners || canComplete) {
-        option(parents, family.id, familyName(family) + " · " + family.id);
+        option(select, family.id, familyName(family) + " · " + family.id);
       }
     }
-    if (!parents.options.length) option(parents, "", "Create a family for both parents");
-    if ([...parents.options].some(item => item.value === previous)) parents.value = previous;
+    if (paired && !select.options.length) option(select, "", "Create a family for both parents");
+    if ([...select.options].some(item => item.value === previous)) select.value = previous;
+    byId("partner-parent-family-choice").hidden = paired || !select.options.length;
+  }
+
+  function renderRelationshipDetails() {
+    const { relationship } = selection;
+    const addingChild = relationship === "child";
+    const addingPartner = relationship === "partner";
+    const newPerson = !relatives.value;
+    const family = families.get(parents.value);
+    byId("both-parents").hidden = !(addingPartner && newPerson);
+    byId("partner-parents-heading").hidden = !addingPartner;
+    renderParentFamilies();
+    byId("other-parent-choice").hidden = !addingChild || family?.parents.length > 1;
+    byId("other-parent-hint").hidden = !family?.children.length;
+    showName(otherParent, !byId("other-parent-choice").hidden && otherParent.person.value === "new");
+    byId("child-partner-choice").hidden = !(addingChild && newPerson);
+    showName(childPartner, !byId("child-partner-choice").hidden && childPartner.person.value === "new");
+    byId("relationship-marriage").hidden = !(addingPartner || (addingChild && newPerson));
+    byId("marriage-heading").textContent = addingChild ? "Child’s marriage and partner" : "Marriage to this partner";
+    for (const [key, input] of Object.entries(marriageInputs)) {
+      const recorded = addingPartner ? family?.editor.fields[key] : "";
+      input.disabled = Boolean(recorded);
+      input.placeholder = recorded || (key === "marriageDate" ? "7 JUN 1991" : "");
+    }
+    byId("note-choice").hidden = !(newPerson && (addingChild || addingPartner));
+    if (addingChild) {
+      const names = (family?.parents || [selection.record.id]).map(nameOf);
+      familyHint.textContent = "This family links the child to " + names.join(" and ") + ".";
+      familyHint.hidden = false;
+    }
   }
 
   function selectedFields() {
-    const { kind, record, fact } = selection;
+    const { kind, record, fact, relationship } = selection;
     if (kind === "fact") return fact.editor.fields;
     const labels = kind === "family" ? familyFields : kind === "note" || kind === "parents" || (kind === "relationship" && relatives.value)
-      ? {} : kind === "relationship" ? { name: "Name" } : personFields;
+      ? {} : kind === "relationship" && !["partner", "child"].includes(relationship) ? { name: "Name" } : personFields;
     return Object.entries(labels).map(([key, label]) => ({
       key, label,
       input: key === "name" || key === "sex" ? key : "text",
@@ -106,7 +152,7 @@ const recordProposalDialog = (() => {
       } else {
         input.maxLength = 160;
       }
-      input.value = value;
+      input.value = selection.draft[key] ?? value;
       if (type === "name") {
         input.required = kind === "add" || kind === "relationship";
         input.placeholder = "Asha /Singh/";
@@ -126,20 +172,19 @@ const recordProposalDialog = (() => {
     if (kind !== "add" && !record) return;
     const fact = kind === "fact" ? record.facts.find(item => item.editor?.ref === ref) : null;
     if (kind === "fact" && !fact) return;
-    selection = { kind, record, relationship, recordType, fact };
+    selection = { kind, record, relationship, recordType, fact, draft: {} };
     form.reset();
     ready.hidden = true;
     status.hidden = true;
     parents.replaceChildren();
     relatives.replaceChildren();
+    parentsFamily.replaceChildren();
     familyHint.hidden = true;
     byId("parent-choice").hidden = !["add", "relationship", "parents"].includes(kind);
     byId("relative-choice").hidden = kind !== "relationship";
     byId("both-parents").hidden = kind !== "parents";
-    for (const { name } of parentInputs) {
-      name.required = false;
-      name.disabled = kind !== "parents";
-    }
+    for (const input of [...parentInputs, otherParent, childPartner]) showName(input, false);
+    for (const id of ["other-parent-choice", "child-partner-choice", "relationship-marriage", "partner-parents-heading", "partner-parent-family-choice"]) byId(id).hidden = true;
     byId("note-choice").hidden = ["relationship", "parents", "fact"].includes(kind);
     byId("proposal-note").required = kind === "note";
     if (kind === "parents") {
@@ -150,6 +195,8 @@ const recordProposalDialog = (() => {
       byId("proposal-title").textContent = "Add both parents for " + nameOf(id);
     } else if (kind === "relationship") {
       populatePeople(relatives, id);
+      if (relationship === "partner") for (const { person } of parentInputs) populatePeople(person, id, true);
+      if (relationship === "child") for (const { person } of [otherParent, childPartner]) populatePeople(person, id, true);
       const addingParent = relationship === "mother" || relationship === "father";
       const matching = [...families.values()].filter(family => {
         const slots = family.editor.slots;
@@ -170,6 +217,7 @@ const recordProposalDialog = (() => {
       }
       if (matching.some(family => family.id === familyId)) parents.value = familyId;
       byId("proposal-title").textContent = "Add " + relationship + " for " + nameOf(id);
+      renderRelationshipDetails();
     } else if (kind === "add") {
       option(parents, "", "No family selected");
       const sorted = [...families.values()].sort((a, b) => familyName(a).localeCompare(familyName(b)));
@@ -185,8 +233,16 @@ const recordProposalDialog = (() => {
     dialog.showModal();
   }
 
-  relatives.addEventListener("change", renderFields);
+  relatives.addEventListener("change", () => {
+    for (const input of fields.querySelectorAll("[name]")) selection.draft[input.name] = input.value;
+    renderFields();
+    renderRelationshipDetails();
+  });
   for (const { person } of parentInputs) person.addEventListener("change", renderParentFamilies);
+  for (const { person } of [otherParent, childPartner]) person.addEventListener("change", renderRelationshipDetails);
+  parents.addEventListener("change", () => {
+    if (selection.kind === "relationship") renderRelationshipDetails();
+  });
   byId("close-proposal").addEventListener("click", () => dialog.close());
   form.addEventListener("input", () => { ready.hidden = true; status.hidden = true; });
 
@@ -197,7 +253,7 @@ const recordProposalDialog = (() => {
     const values = Object.fromEntries([...new FormData(form)]
       .map(([key, value]) => [key, value.trim()])
       .filter(([key, value]) => value !== originals.get(key)));
-    const note = byId("proposal-note").value.trim();
+    const note = byId("note-choice").hidden ? "" : byId("proposal-note").value.trim();
     const family = families.get(parents.value);
     const missingName = (kind === "add" || (kind === "relationship" && !relatives.value)) && !values.name;
     const emptyEdit = ["edit", "family", "note", "fact"].includes(kind) && !Object.keys(values).length && !note;
@@ -230,6 +286,31 @@ const recordProposalDialog = (() => {
       Object.assign(proposal, { relationship, relativeId: relatives.value });
       if (!relatives.value && ["mother", "father"].includes(relationship)) {
         values.sex = relationship === "mother" ? "F" : "M";
+      }
+      const [mother, father] = byId("both-parents").hidden ? [] : parentInputs.map(readPerson);
+      const coParent = byId("other-parent-choice").hidden ? undefined : readPerson(otherParent);
+      const partner = byId("child-partner-choice").hidden ? undefined : readPerson(childPartner);
+      const selectedParentsFamily = families.get(parentsFamily.value);
+      const invalidChoice = [mother, father, coParent, partner].some(choice => choice?.name === "") || (mother?.id && mother.id === father?.id);
+      if (invalidChoice || (coParent?.id && [relatives.value, partner?.id].includes(coParent.id))) {
+        status.textContent = "Enter a name for each new person and choose a different person for each role.";
+        status.hidden = false;
+        return;
+      }
+      if (coParent?.id && [...families.values()].some(entry => entry.parents.includes(record.id) && entry.parents.includes(coParent.id))) {
+        status.textContent = "Choose the existing family for these parents in the Family field.";
+        status.hidden = false;
+        return;
+      }
+      if (mother || father) proposal.partnerParents = {
+        mother, father, family: selectedParentsFamily && { id: selectedParentsFamily.id, expected: selectedParentsFamily.editor.revision }
+      };
+      if (coParent) proposal.otherParent = coParent;
+      if (partner) proposal.childPartner = partner;
+      if (!byId("relationship-marriage").hidden) {
+        const marriage = Object.fromEntries(Object.entries(marriageInputs)
+          .map(([key, input]) => [key, input.disabled ? "" : input.value.trim()]).filter(([, value]) => value));
+        if (Object.keys(marriage).length) proposal.marriage = marriage;
       }
     }
     const context = byId("proposal-context").value.trim();

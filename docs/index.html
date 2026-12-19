@@ -85,7 +85,9 @@
     <p class="proposal-intro">Changes are reviewed before publication. Submitting opens a public GitHub issue.</p>
     <form id="record-proposal">
       <label id="relative-choice" hidden>Person to link <select id="relative-person"></select></label>
+      <div class="proposal-fields" id="proposal-fields"></div>
       <div class="proposal-fields" id="both-parents" hidden>
+        <h3 class="proposal-wide" id="partner-parents-heading" hidden>Partner’s parents</h3>
         <div>
           <label>Mother <select id="mother-person"></select></label>
           <label id="mother-name-choice">New mother's name <input id="mother-name" maxlength="160" placeholder="Asha /Singh/" aria-describedby="parents-name-hint"></label>
@@ -95,9 +97,25 @@
           <label id="father-name-choice">New father's name <input id="father-name" maxlength="160" placeholder="Amar /Singh/" aria-describedby="parents-name-hint"></label>
         </div>
         <p class="muted proposal-wide" id="parents-name-hint">Put slashes around the surname, as in Asha /Singh/.</p>
+        <label class="proposal-wide" id="partner-parent-family-choice" hidden>Parents’ family <select id="partner-parent-family"></select></label>
       </div>
-      <div class="proposal-fields" id="proposal-fields"></div>
       <label id="parent-choice" hidden>Family <select id="proposal-parent" aria-describedby="family-choice-hint"></select><small id="family-choice-hint" hidden></small></label>
+      <div class="proposal-fields" id="other-parent-choice" hidden>
+        <label>Child’s other parent <select id="other-parent-person" aria-describedby="other-parent-hint"></select></label>
+        <label id="other-parent-name-choice" hidden>Other parent’s name <input id="other-parent-name" maxlength="160" placeholder="Asha /Singh/"></label>
+        <p class="muted proposal-wide" id="other-parent-hint" hidden>The other parent will also be linked to any children already in this family.</p>
+      </div>
+      <fieldset id="relationship-marriage" hidden>
+        <legend id="marriage-heading">Marriage</legend>
+        <div class="proposal-fields" id="child-partner-choice" hidden>
+          <label>Child’s partner <select id="child-partner-person"></select></label>
+          <label id="child-partner-name-choice" hidden>Child’s partner’s name <input id="child-partner-name" maxlength="160" placeholder="Asha /Singh/"></label>
+        </div>
+        <div class="proposal-fields">
+          <label>Marriage date <input id="marriage-date" maxlength="160" placeholder="7 JUN 1991"></label>
+          <label>Marriage place <input id="marriage-place" maxlength="160"></label>
+        </div>
+      </fieldset>
       <label id="note-choice">Note <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
       <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
       <button class="proposal-action" type="submit">Prepare proposal</button>
