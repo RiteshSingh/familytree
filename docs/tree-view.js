@@ -5,6 +5,8 @@ function createFamilyTreeView(container, onSelect) {
   const viewport = find("tree-viewport");
   const scene = find("tree-scene");
   const zoomLabel = find("tree-zoom-level");
+  const fitButton = find("tree-fit");
+  const focusButton = find("tree-focus");
   const svgNamespace = "http://www.w3.org/2000/svg";
   const pointers = new Map();
   const cards = new Map();
@@ -13,6 +15,7 @@ function createFamilyTreeView(container, onSelect) {
   let data;
   let layout;
   let activeId;
+  let focused = false;
   let atOverview = false;
   let dragged = false;
   let dragOrigin;
@@ -47,7 +50,10 @@ function createFamilyTreeView(container, onSelect) {
   }
 
   function build() {
-    layout = layoutFamilyTree(data.people, data.families);
+    const { people, families } = focused ? focusFamilyBranch(data.people, activeId) : data;
+    layout = layoutFamilyTree(people, families);
+    cards.clear();
+    routesByPerson.clear();
     scene.style.width = layout.width + "px";
     scene.style.height = layout.height + "px";
     const links = svgElement("svg", {
@@ -111,13 +117,62 @@ function createFamilyTreeView(container, onSelect) {
   }
 
   function select(id, reveal = false) {
+    const changed = activeId !== id;
+    const rebuild = changed && focused && layout;
+    const restoreFocus = rebuild && scene.contains(document.activeElement);
     cards.get(activeId)?.button.removeAttribute("aria-current");
     for (const route of routesByPerson.get(activeId) || []) route.classList.remove("tree-route-active");
     activeId = id;
+    if (rebuild) build();
     cards.get(id)?.button.setAttribute("aria-current", "true");
     for (const route of routesByPerson.get(id) || []) route.classList.add("tree-route-active");
-    if (reveal && layout && viewport.clientWidth) center(id);
+    if (changed) {
+      const person = data.people.get(id);
+      updateParents(person);
+      updateChildren(person);
+      focusButton.disabled = !person;
+    }
+    if ((reveal || rebuild) && layout && viewport.clientWidth) center(id);
+    if (restoreFocus) cards.get(id)?.button.focus({ preventScroll: true });
   }
+
+  function relativeNavigation(buttonId, choicesId, from, role) {
+    const button = find(buttonId);
+    const choices = find(choicesId);
+    let ids = [];
+
+    function goTo(id) {
+      onSelect(id, { revealInTree: true });
+      cards.get(id)?.button.focus({ preventScroll: true });
+    }
+
+    button.addEventListener("click", () => {
+      if (ids.length === 1) goTo(ids[0]);
+    });
+
+    return person => {
+      choices.hidePopover();
+      ids = person ? getRelativeIds(data.people, person, from, role) : [];
+      button.disabled = !ids.length;
+      if (ids.length > 1) button.setAttribute("popovertarget", choices.id);
+      else button.removeAttribute("popovertarget");
+
+      const items = ids.length > 1 ? ids.map(id => {
+        const item = document.createElement("li");
+        const choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "person-button";
+        choice.textContent = data.people.get(id).displayName;
+        choice.addEventListener("click", () => goTo(id));
+        item.append(choice);
+        return item;
+      }) : [];
+      choices.replaceChildren(...items);
+    };
+  }
+
+  const updateParents = relativeNavigation("tree-parents", "tree-parent-choices", "childOf", "parents");
+  const updateChildren = relativeNavigation("tree-children", "tree-child-choices", "parentIn", "children");
 
   function zoomAt(factor, from, to = from) {
     const zoom = Math.min(2, Math.max(fitZoom(size()), camera.zoom * factor));
@@ -223,8 +278,15 @@ function createFamilyTreeView(container, onSelect) {
 
   find("tree-zoom-in").addEventListener("click", () => zoomFromCenter(1.3));
   find("tree-zoom-out").addEventListener("click", () => zoomFromCenter(1 / 1.3));
-  find("tree-fit").addEventListener("click", fit);
+  fitButton.addEventListener("click", fit);
   find("tree-center").addEventListener("click", () => center(activeId));
+  focusButton.addEventListener("click", () => {
+    focused = !focused;
+    focusButton.setAttribute("aria-pressed", String(focused));
+    fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
+    build();
+    select(activeId, true);
+  });
   new ResizeObserver(() => {
     const now = size();
     if (!layout || !now.width || !now.height) return;
@@ -238,6 +300,7 @@ function createFamilyTreeView(container, onSelect) {
       data = { people, families };
       if (layout) scene.replaceChildren();
       layout = null;
+      activeId = null;
       cards.clear();
       routesByPerson.clear();
       previousSize = null;
@@ -245,11 +308,9 @@ function createFamilyTreeView(container, onSelect) {
       camera.zoom = 1;
     },
     show(id) {
-      if (!layout) {
-        build();
-        select(id, true);
-        previousSize = size();
-      }
+      if (!layout) build();
+      select(id, true);
+      previousSize = size();
     },
     select
   };

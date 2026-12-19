@@ -2,6 +2,34 @@
 
 const TREE_CARD = { width: 176, height: 56 };
 
+function getRelativeIds(people, person, from, role) {
+  const ids = new Set(person[from].flatMap(family => family[role]));
+  return [...ids].filter(id => id !== person.id && people.has(id));
+}
+
+function focusFamilyBranch(people, id) {
+  const branch = new Map();
+  const families = new Set();
+
+  // Follow each direction independently so an ancestor's other descendants stay hidden.
+  for (const [from, role] of [["childOf", "parents"], ["parentIn", "children"]]) {
+    const lineage = new Set([id]);
+    for (const memberId of lineage) {
+      const person = people.get(memberId);
+      branch.set(memberId, person);
+      for (const family of person[from]) families.add(family);
+      for (const relativeId of getRelativeIds(people, person, from, role)) lineage.add(relativeId);
+      if (role === "children") {
+        for (const partnerId of getRelativeIds(people, person, from, "parents")) {
+          branch.set(partnerId, people.get(partnerId));
+        }
+      }
+    }
+  }
+
+  return { people: branch, families: [...families] };
+}
+
 function layoutFamilyTree(people, families) {
   const nodes = new Map([...people.keys()].map(id => [id, {
     id, rank: 0, order: 0, incoming: new Set(), outgoing: new Set(), neighbors: new Set()

@@ -51,6 +51,13 @@
           <button type="button" id="tree-zoom-in" aria-label="Zoom in">+</button>
           <button type="button" id="tree-fit">Fit whole tree</button>
         </div>
+        <div class="tree-controls" role="group" aria-label="Branch navigation">
+          <button type="button" id="tree-parents" disabled><span aria-hidden="true">↑</span> Parents</button>
+          <ul id="tree-parent-choices" class="tree-relative-choices" aria-label="Parents" popover></ul>
+          <button type="button" id="tree-children" disabled><span aria-hidden="true">↓</span> Children</button>
+          <ul id="tree-child-choices" class="tree-relative-choices" aria-label="Children" popover></ul>
+          <button type="button" id="tree-focus" aria-pressed="false" aria-controls="tree-scene" title="Show only the selected person's branch" disabled>Focus mode</button>
+        </div>
       </div>
       <div class="tree-viewport" id="tree-viewport" role="region" tabindex="0" aria-label="Interactive family tree" aria-describedby="tree-instructions">
         <div id="tree-scene" class="tree-scene"></div>

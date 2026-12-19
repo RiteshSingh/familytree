@@ -9,9 +9,9 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 let tree;
 let selected;
 let treeOpen = new URLSearchParams(location.search).get("view") === "tree";
-const familyTreeView = createFamilyTreeView(byId("tree-panel"), id => {
-  selectPerson(id, { revealInTree: false });
-  if (matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
+const familyTreeView = createFamilyTreeView(byId("tree-panel"), (id, { revealInTree = false } = {}) => {
+  selectPerson(id, { revealInTree });
+  if (!revealInTree && matchMedia("(max-width: 61rem)").matches) byId("profile-name").focus();
 });
 
 function node(tag, text, className) {
@@ -41,8 +41,7 @@ function indexTree(data) {
 }
 
 function relatives(person, from, role) {
-  const ids = new Set(person[from].flatMap(family => family[role]));
-  return [...ids].filter(id => id !== person.id && tree.people.has(id));
+  return getRelativeIds(tree.people, person, from, role);
 }
 
 function personButton(person) {
@@ -286,10 +285,7 @@ byId("tree-search-form").addEventListener("keydown", event => {
   treeSearch.focus();
 });
 byId("show-directory").addEventListener("click", () => setTreeView(false, true));
-byId("show-tree").addEventListener("click", () => {
-  setTreeView(true, true);
-  familyTreeView.select(selected, true);
-});
+byId("show-tree").addEventListener("click", () => setTreeView(true, true));
 byId("back-to-tree").addEventListener("click", () => byId("tree-viewport").focus());
 window.addEventListener("popstate", () => {
   if (location.protocol === "file:") return;
