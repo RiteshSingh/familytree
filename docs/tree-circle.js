@@ -72,7 +72,10 @@ function layoutCircularTree(people, families) {
       let area = sector;
       if (!area && branch.weight <= totalWeight / 6) {
         const inset = 0.15 * unit;
-        area = { start: start + inset, end: start + span - inset, index: sectors.length % 8, people: [] };
+        area = {
+          start: start + inset, end: start + span - inset, index: sectors.length % 8,
+          ancestorId: branch.person.id, people: []
+        };
         sectors.push(area);
       }
       branch.members.forEach((person, index) => {
@@ -114,7 +117,7 @@ function layoutCircularTree(people, families) {
     placedRings.push({ radius, members });
   }
 
-  const center = (placedRings.at(-1)?.radius || 0) + cardRadius + 58;
+  const center = (placedRings.at(-1)?.radius || 0) + cardRadius + 420;
   for (const person of layout.people) {
     person.x += center;
     person.y += center - TREE_CARD.height / 2;

@@ -104,6 +104,25 @@ function createFamilyTreeView(container, onSelect) {
     });
   }
 
+  function drawBranchLabels(svg) {
+    for (const sector of layout.sectors) {
+      const name = data.people.get(sector.ancestorId).displayName;
+      const angle = (sector.start + sector.end) / 2;
+      const radius = Math.max(...sector.people.map(person => person.radius)) + layout.cardRadius + 110;
+      const [x, y] = polarPoint(radius, angle);
+      const tangent = angle * 180 / Math.PI + 90;
+      const rotation = Math.cos(tangent * Math.PI / 180) < 0 ? tangent + 180 : tangent;
+      const width = 2 * radius * Math.sin((sector.end - sector.start) / 2);
+      const label = svgElement("text", {
+        class: "tree-branch-label", x, y, transform: `rotate(${rotation} ${x} ${y})`,
+        "text-anchor": "middle", "dominant-baseline": "central"
+      });
+      label.style.setProperty("--branch-label-max", `${Math.min(480, width / (name.length * 0.65))}px`);
+      label.textContent = name;
+      svg.append(label);
+    }
+  }
+
   function routeFamily(family, svg) {
     const members = [...new Set([...family.parents, ...family.children])];
     if (members.length < 2) return;
@@ -134,6 +153,7 @@ function createFamilyTreeView(container, onSelect) {
     });
     if (circular) drawCircularGuides(links);
     for (const family of layout.families) routeFamily(family, links);
+    if (circular) drawBranchLabels(links);
     const elements = document.createDocumentFragment();
     elements.append(links);
     for (const person of layout.people) {
@@ -168,7 +188,10 @@ function createFamilyTreeView(container, onSelect) {
     camera.y = bounded(camera.y, height, layout.height * camera.zoom);
     scene.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
     viewport.classList.toggle("tree-overview", camera.zoom < 0.46);
-    if (circular) scene.style.setProperty("--tree-overview-stroke", 0.65 / camera.zoom);
+    if (circular) {
+      scene.style.setProperty("--tree-overview-stroke", 0.65 / camera.zoom);
+      scene.style.setProperty("--tree-branch-label-size", `${14 / camera.zoom}px`);
+    }
     zoomLabel.value = Math.round(camera.zoom * 100) + "%";
   }
 
