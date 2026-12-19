@@ -15,6 +15,7 @@ let tree;
 let selected;
 let view = viewFromUrl();
 let focusMode = view !== "directory" && focusFromUrl();
+let renderedUrl = location.href;
 const familyTreeView = createFamilyTreeView(byId("tree-panel"), {
   onSelect(id, { revealInTree = false } = {}) {
     selectPerson(id, { revealInTree });
@@ -24,6 +25,9 @@ const familyTreeView = createFamilyTreeView(byId("tree-panel"), {
     focusMode = enabled;
     familyTreeView.show(selected, view, focusMode);
     updateTreeUrl();
+  },
+  onViewChange() {
+    if (view !== "directory") updateTreeUrl();
   }
 });
 
@@ -126,18 +130,38 @@ function focusFromUrl() {
   return new URLSearchParams(location.search).get("focus") === "1";
 }
 
-function updateTreeUrl() {
-  if (location.protocol === "file:") return;
-  const url = new URL(location.href);
-  if (view !== "directory") url.searchParams.set("view", view);
-  else url.searchParams.delete("view");
-  if (view !== "directory" && focusMode) {
-    url.searchParams.set("focus", "1");
-    url.hash = selected;
-  } else {
-    url.searchParams.delete("focus");
+function restoreTreePresentation() {
+  if (view === "directory") return;
+  const params = new URLSearchParams(location.search);
+  const camera = (params.get("camera")?.split(",") || []).map(part => part.trim() ? Number(part) : NaN);
+  const validCamera = camera.length === 3 && camera.every(Number.isFinite) && camera[0] > 0;
+  const expanded = new Set(params.get("expanded")?.split(","));
+  familyTreeView.restoreViewState({ camera: validCamera ? camera : null, expanded });
+}
+
+function updateTreeUrl(push = false) {
+  if (location.protocol === "file:") {
+    if (push) location.hash = selected;
+    return;
   }
-  history.replaceState(history.state, "", url);
+  const url = new URL(location.href);
+  const chart = view !== "directory";
+  const presentation = chart ? familyTreeView.readViewState() : null;
+  const state = {
+    view: chart ? view : null,
+    focus: chart && focusMode ? "1" : null,
+    camera: presentation?.camera.map((value, index) => Number(value.toFixed(index === 0 ? 7 : 3))).join(","),
+    expanded: presentation?.expanded.join(",")
+  };
+  for (const [key, value] of Object.entries(state)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  url.hash = selected;
+  if (url.href === location.href) return;
+  if (push) history.pushState(history.state, "", url);
+  else history.replaceState(history.state, "", url);
+  renderedUrl = url.href;
 }
 
 function setView(nextView, updateUrl = false) {
@@ -276,6 +300,8 @@ function renderRelationships(person, parents) {
 function selectPerson(id, { moveFocus = false, updateUrl = true, revealInTree = true } = {}) {
   const person = tree.people.get(id);
   if (!person) return;
+  const push = updateUrl && location.hash !== "#" + id;
+  if (push && view !== "directory" && selected) updateTreeUrl();
   selected = id;
   const parents = relatives(person, "childOf", "parents");
   renderProfile(person);
@@ -283,7 +309,7 @@ function selectPerson(id, { moveFocus = false, updateUrl = true, revealInTree = 
   renderRelationships(person, parents);
   updateCurrentPerson();
   familyTreeView.select(id, view !== "directory" && revealInTree);
-  if (updateUrl && location.hash !== "#" + id) location.hash = id;
+  if (updateUrl) updateTreeUrl(push);
   if (moveFocus) byId("profile-name").focus();
 }
 
@@ -327,18 +353,27 @@ byId("tree-search-form").addEventListener("keydown", event => {
 });
 for (const [name, button] of viewButtons) button.addEventListener("click", () => setView(name, true));
 byId("back-to-tree").addEventListener("click", () => byId("tree-viewport").focus());
-window.addEventListener("popstate", () => {
-  if (location.protocol === "file:") return;
-  const nextView = viewFromUrl();
-  const nextFocus = nextView === "directory" ? focusMode : focusFromUrl();
-  if (nextView === view && nextFocus === focusMode) return;
-  focusMode = nextFocus;
-  setView(nextView);
+
+function restoreTreeUrl() {
+  if (renderedUrl === location.href) return;
+  renderedUrl = location.href;
+  if (location.protocol !== "file:") {
+    const nextView = viewFromUrl();
+    const nextFocus = nextView === "directory" ? focusMode : focusFromUrl();
+    if (nextView !== view || nextFocus !== focusMode) {
+      focusMode = nextFocus;
+      setView(nextView);
+    }
+  }
   restoreSelectedPerson();
-});
-window.addEventListener("hashchange", restoreSelectedPerson);
+  if (location.protocol !== "file:") restoreTreePresentation();
+}
+
+window.addEventListener("popstate", restoreTreeUrl);
+window.addEventListener("hashchange", restoreTreeUrl);
 
 loadTree(window.publicFamily);
+restoreTreePresentation();
 const requestedChange = new URLSearchParams(location.search).get("change");
 if (requestedChange === "add" || requestedChange === "edit") {
   openRecordProposal({ kind: requestedChange, id: selected });

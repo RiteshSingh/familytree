@@ -1,6 +1,6 @@
 "use strict";
 
-function createFamilyTreeView(container, { onSelect, onFocusChange }) {
+function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange }) {
   const find = id => container.querySelector("#" + id);
   const display = find("tree-display");
   const branchPicker = find("tree-branch-picker");
@@ -19,6 +19,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
   const pointers = new Map();
   const cards = new Map();
   const routesByPerson = new Map();
+  const expanded = new Set();
   const camera = { x: 0, y: 0, zoom: 1 };
   let data;
   let layout;
@@ -31,6 +32,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
   let dragged = false;
   let dragOrigin;
   let previousSize;
+  let viewChangeTimer;
 
   function svgElement(tag, attributes) {
     const element = document.createElementNS(svgNamespace, tag);
@@ -177,7 +179,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     return list;
   }
 
-  function lineageGroup(relatives, immediateLabel, laterLabel, direction, grandLabel) {
+  function lineageGroup(key, relatives, immediateLabel, laterLabel, direction, grandLabel) {
     const group = document.createElement("section");
     const heading = document.createElement("h3");
     heading.textContent = immediateLabel;
@@ -196,6 +198,14 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     }
     if (generations.size > 1) {
       const details = document.createElement("details");
+      details.dataset.lineage = key;
+      details.open = expanded.has(key);
+      details.addEventListener("toggle", () => {
+        if (!details.isConnected || details.open === expanded.has(key)) return;
+        if (details.open) expanded.add(key);
+        else expanded.delete(key);
+        saveViewChange();
+      });
       const summary = document.createElement("summary");
       summary.textContent = laterLabel;
       details.append(summary);
@@ -258,11 +268,11 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     if (lineage) {
       lineageName.textContent = people.get(activeId).displayName;
       lineageRelatives.replaceChildren(
-        lineageGroup(lineage.ancestors, "Parents", "More ancestors", "back", "Grandparents"),
-        lineageGroup(lineage.descendants, "Children", "More descendants", "down", "Grandchildren")
+        lineageGroup("ancestors", lineage.ancestors, "Parents", "More ancestors", "back", "Grandparents"),
+        lineageGroup("descendants", lineage.descendants, "Children", "More descendants", "down", "Grandchildren")
       );
       lineageRelatives.scrollTop = 0;
-    }
+    } else lineageRelatives.replaceChildren();
     scene.style.width = layout.width + "px";
     scene.style.height = layout.height + "px";
     const links = svgElement("svg", {
@@ -295,7 +305,9 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
   }
 
   const size = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
-  const fitZoom = ({ width, height }) => Math.min(1, (width - 32) / layout.width, (height - 32) / layout.height);
+  const fitZoom = ({ width, height }) => Math.min(1,
+    Math.max(1, width - 32) / layout.width, Math.max(1, height - 32) / layout.height);
+  const clampZoom = (zoom, now) => Math.min(2, Math.max(fitZoom(now), zoom));
   const bounded = (offset, view, sceneSize) => sceneSize <= view
     ? (view - sceneSize) / 2
     : Math.min(30, Math.max(view - sceneSize - 30, offset));
@@ -312,6 +324,44 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
       scene.style.setProperty("--tree-branch-label-target", `${20 / camera.zoom}px`);
     }
     zoomLabel.value = Math.round(camera.zoom * 100) + "%";
+  }
+
+  function saveViewChange() {
+    clearTimeout(viewChangeTimer);
+    onViewChange();
+  }
+
+  function scheduleViewChange() {
+    clearTimeout(viewChangeTimer);
+    viewChangeTimer = setTimeout(saveViewChange, 120);
+  }
+
+  function readViewState() {
+    const { width, height } = size();
+    return {
+      camera: [camera.zoom, (width / 2 - camera.x) / camera.zoom, (height / 2 - camera.y) / camera.zoom],
+      expanded: focused ? [...lineageRelatives.querySelectorAll("details[open]")].map(details => details.dataset.lineage) : []
+    };
+  }
+
+  function restoreViewState({ camera: savedCamera, expanded: openLists }) {
+    clearTimeout(viewChangeTimer);
+    expanded.clear();
+    if (focused) {
+      for (const details of lineageRelatives.querySelectorAll("details")) {
+        const key = details.dataset.lineage;
+        if (openLists.has(key)) expanded.add(key);
+        details.open = expanded.has(key);
+      }
+    }
+    if (!savedCamera) return;
+    const [zoom, x, y] = savedCamera;
+    const now = size();
+    camera.zoom = clampZoom(zoom, now);
+    camera.x = now.width / 2 - x * camera.zoom;
+    camera.y = now.height / 2 - y * camera.zoom;
+    atOverview = false;
+    paint();
   }
 
   function fit() {
@@ -358,6 +408,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
 
   function select(id, reveal = false) {
     const changed = activeId !== id;
+    clearTimeout(viewChangeTimer);
+    if (changed) expanded.clear();
     const rebuild = changed && focused && layout;
     const restoreFocus = rebuild && scene.contains(document.activeElement);
     cards.get(activeId)?.button.removeAttribute("aria-current");
@@ -452,7 +504,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
   });
 
   function zoomAt(factor, from, to = from) {
-    const zoom = Math.min(2, Math.max(fitZoom(size()), camera.zoom * factor));
+    const zoom = clampZoom(camera.zoom * factor, size());
     camera.x = to.x - (from.x - camera.x) * zoom / camera.zoom;
     camera.y = to.y - (from.y - camera.y) * zoom / camera.zoom;
     camera.zoom = zoom;
@@ -512,8 +564,11 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     viewport.classList.add("tree-dragging");
   });
   function releasePointer(event) {
-    pointers.delete(event.pointerId);
-    if (!pointers.size) viewport.classList.remove("tree-dragging");
+    const released = pointers.delete(event.pointerId);
+    if (!pointers.size) {
+      viewport.classList.remove("tree-dragging");
+      if (released && dragged) saveViewChange();
+    }
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
     viewport.addEventListener(type, releasePointer);
@@ -539,12 +594,16 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     if (!card) return;
     const id = card.dataset.person;
     onSelect(id, { revealInTree: focused });
-    if (!focused && camera.zoom < 0.55) center(id);
+    if (!focused && camera.zoom < 0.55) {
+      center(id);
+      saveViewChange();
+    }
   });
   viewport.addEventListener("wheel", event => {
     event.preventDefault();
     const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
     zoomAt(Math.exp(-event.deltaY * units * 0.0018), point(event));
+    scheduleViewChange();
   }, { passive: false });
   viewport.addEventListener("keydown", event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -555,6 +614,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     else if (event.key === "0") fit();
     else return;
     event.preventDefault();
+    if (event.repeat) scheduleViewChange();
+    else saveViewChange();
   });
   viewport.addEventListener("focusin", event => {
     if (!event.target.matches(":focus-visible")) return;
@@ -564,6 +625,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
       if (label.left < view.left || label.right > view.right || label.top < view.top || label.bottom > view.bottom) {
         pan((view.left + view.right - label.left - label.right) / 2,
           (view.top + view.bottom - label.top - label.bottom) / 2);
+        scheduleViewChange();
       }
       return;
     }
@@ -574,13 +636,19 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
     const y = camera.y + card.y * camera.zoom;
     if (camera.zoom < 0.55 || x < 35 || x > width - 35 || y < 28 || y > height - 28) {
       center(event.target.dataset.person);
+      scheduleViewChange();
     }
   });
 
-  find("tree-zoom-in").addEventListener("click", () => zoomFromCenter(1.3));
-  find("tree-zoom-out").addEventListener("click", () => zoomFromCenter(1 / 1.3));
-  fitButton.addEventListener("click", fit);
-  find("tree-center").addEventListener("click", () => center(activeId));
+  for (const [id, adjustCamera] of [
+    ["tree-zoom-in", () => zoomFromCenter(1.3)], ["tree-zoom-out", () => zoomFromCenter(1 / 1.3)],
+    ["tree-fit", fit], ["tree-center", () => center(activeId)]
+  ]) {
+    find(id).addEventListener("click", () => {
+      adjustCamera();
+      saveViewChange();
+    });
+  }
   focusButton.addEventListener("click", () => onFocusChange(!focused));
   new ResizeObserver(() => {
     const now = size();
@@ -592,6 +660,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
 
   return {
     load(people, families) {
+      clearTimeout(viewChangeTimer);
+      expanded.clear();
       data = { people, families };
       if (layout) scene.replaceChildren();
       layout = null;
@@ -607,6 +677,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
       const changed = circular !== nextCircular || focused !== focusEnabled;
       circular = nextCircular;
       focused = focusEnabled;
+      if (!focused) expanded.clear();
       focusButton.setAttribute("aria-pressed", String(focused));
       fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
       closeChoices();
@@ -615,6 +686,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange }) {
       if (!focused && circular) fit();
       previousSize = size();
     },
-    select
+    select,
+    readViewState,
+    restoreViewState
   };
 }
