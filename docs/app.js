@@ -105,7 +105,8 @@ function goToTreeMatch(id) {
   treeSearch.value = "";
   treeMatches.hidden = true;
   selectPerson(id);
-  byId("tree-viewport").focus({ preventScroll: true });
+  const target = byId("tree-lineage").hidden ? "tree-viewport" : "tree-lineage-name";
+  byId(target).focus({ preventScroll: true });
 }
 
 function viewFromUrl() {

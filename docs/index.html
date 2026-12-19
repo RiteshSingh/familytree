@@ -6,13 +6,13 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
   <script defer src="family-data.js"></script>
-  <script defer src="tree-layout.js?v=2"></script>
-  <script defer src="tree-circle.js?v=4"></script>
-  <script defer src="tree-view.js?v=6"></script>
+  <script defer src="tree-layout.js?v=3"></script>
+  <script defer src="tree-circle.js?v=5"></script>
+  <script defer src="tree-view.js?v=7"></script>
   <script defer src="propose.js"></script>
-  <script defer src="app.js?v=3"></script>
+  <script defer src="app.js?v=4"></script>
 </head>
 <body>
   <header class="site-header">
@@ -56,7 +56,7 @@
         <div class="tree-controls tree-navigation" id="tree-navigation" role="group" aria-label="Branch navigation">
           <button type="button" id="tree-parents" disabled><span aria-hidden="true">↑</span> Parents</button>
           <button type="button" id="tree-children" disabled><span aria-hidden="true">↓</span> Children</button>
-          <button type="button" id="tree-focus" aria-pressed="false" aria-controls="tree-scene" title="Show only the selected person's branch" disabled>Focus mode</button>
+          <button type="button" id="tree-focus" aria-pressed="false" aria-controls="tree-display" title="Show the selected person's ancestors and descendants" disabled>Focus mode</button>
           <ul id="tree-relative-choices" class="tree-matches" hidden></ul>
         </div>
       </div>
@@ -64,6 +64,13 @@
         <section class="tree-branch-picker" id="tree-branch-picker" aria-labelledby="tree-branch-title" hidden>
           <h2 id="tree-branch-title">Branches</h2>
           <ul id="tree-branch-list"></ul>
+        </section>
+        <section class="tree-lineage" id="tree-lineage" aria-labelledby="tree-lineage-name" hidden>
+          <header>
+            <p>Selected person</p>
+            <h2 id="tree-lineage-name" tabindex="-1"></h2>
+          </header>
+          <div class="tree-lineage-relatives" id="tree-lineage-relatives"></div>
         </section>
         <div class="tree-viewport" id="tree-viewport" role="region" tabindex="0" aria-label="Interactive family tree" aria-describedby="tree-instructions">
           <div id="tree-scene" class="tree-scene"></div>

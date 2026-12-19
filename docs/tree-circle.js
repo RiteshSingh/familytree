@@ -1,6 +1,7 @@
 "use strict";
 
 const FULL_TURN = 2 * Math.PI;
+const CIRCULAR_CARD_RADIUS = Math.hypot(TREE_CARD.width, TREE_CARD.height) / 2;
 
 function circularBranches({ people, families }) {
   const branches = new Map(people.map(person => [person, { person, members: [person], children: [] }]));
@@ -42,10 +43,6 @@ function layoutCircularTree(people, families) {
   const roots = circularBranches(layout);
   const sectors = [];
   const rings = new Map();
-  const cardRadius = Math.hypot(TREE_CARD.width, TREE_CARD.height) / 2;
-  const clearWidth = TREE_CARD.width + 16;
-  const clearHeight = TREE_CARD.height + 16;
-  const clearance = Math.hypot(clearWidth, clearHeight);
   const deepestRank = Math.max(1, layout.people.at(-1)?.rank || 0);
 
   function measure(branch) {
@@ -94,9 +91,21 @@ function layoutCircularTree(people, families) {
   }
 
   place(roots, -3 * Math.PI / 2 + unit, 2);
+  const placedRings = placeCircularRings(rings);
+  const halfSize = (placedRings.at(-1)?.radius || 0) + CIRCULAR_CARD_RADIUS + 420;
+  const center = { x: halfSize, y: halfSize };
+  moveCircularCards(layout.people, center);
+  const radii = placedRings.map(ring => ring.radius).filter(Boolean);
+  return { ...layout, sectors, radii, center, cardRadius: CIRCULAR_CARD_RADIUS, width: 2 * halfSize, height: 2 * halfSize };
+}
+
+function placeCircularRings(rings, middle = []) {
+  const clearWidth = TREE_CARD.width + 16;
+  const clearHeight = TREE_CARD.height + 16;
+  const clearance = Math.hypot(clearWidth, clearHeight);
   const placedRings = [];
   for (const [, members] of [...rings].sort(([a], [b]) => a - b)) {
-    let radius = placedRings.length ? placedRings.at(-1).radius + 96 : 0;
+    let radius = placedRings.length ? placedRings.at(-1).radius + 96 : middle.length ? 96 : 0;
     for (const [index, person] of members.entries()) {
       for (const other of members.slice(0, index)) {
         const dx = Math.abs(person.direction.x - other.direction.x);
@@ -104,7 +113,7 @@ function layoutCircularTree(people, families) {
         radius = Math.max(radius, Math.min(clearWidth / dx, clearHeight / dy));
       }
     }
-    const nearby = placedRings.filter(ring => radius - ring.radius < clearance).flatMap(ring => ring.members);
+    const nearby = middle.concat(placedRings.filter(ring => radius - ring.radius < clearance).flatMap(ring => ring.members));
     while (members.some(({ direction }) => nearby.some(other =>
       Math.abs(direction.x * radius - other.x) < clearWidth &&
       Math.abs(direction.y * radius - other.y) < clearHeight
@@ -116,12 +125,55 @@ function layoutCircularTree(people, families) {
     }
     placedRings.push({ radius, members });
   }
+  return placedRings;
+}
 
-  const center = (placedRings.at(-1)?.radius || 0) + cardRadius + 420;
-  for (const person of layout.people) {
-    person.x += center;
-    person.y += center - TREE_CARD.height / 2;
+function moveCircularCards(people, center) {
+  for (const person of people) {
+    person.x += center.x;
+    person.y += center.y - TREE_CARD.height / 2;
   }
-  const radii = placedRings.map(ring => ring.radius).filter(Boolean);
-  return { ...layout, sectors, radii, center, cardRadius, width: 2 * center, height: 2 * center };
+}
+
+function layoutFocusedCircle({ people, families, ancestors, descendants, partners }, activeId) {
+  const layout = layoutFamilyTree(people, families);
+  const byDistance = new Map();
+  const middle = [];
+  for (const person of layout.people) {
+    const distance = ancestors.get(person.id) ?? descendants.get(person.id) ?? partners.get(person.id) ?? 0;
+    if (!distance) {
+      if (person.id === activeId) {
+        person.x = 0;
+      } else {
+        const index = middle.length;
+        person.x = (index % 2 ? -1 : 1) * (1 + Math.floor(index / 2)) * (TREE_CARD.width + 30);
+        middle.push(person);
+      }
+      person.y = 0;
+      continue;
+    }
+    if (!byDistance.has(distance)) byDistance.set(distance, { above: [], below: [] });
+    const ring = byDistance.get(distance);
+    (ancestors.has(person.id) ? ring.above : ring.below).push(person);
+  }
+  const rings = new Map();
+  for (const [distance, { above, below }] of byDistance) {
+    for (const [members, sign] of [[above, 1], [below, -1]]) {
+      members.sort((a, b) => a.order - b.order).forEach((person, index) => {
+        person.angle = Math.PI + sign * Math.PI * (index + 1) / (members.length + 1);
+        person.direction = { x: Math.cos(person.angle), y: Math.sin(person.angle) };
+      });
+    }
+    rings.set(distance, [...above, ...below]);
+  }
+  const selected = layout.people.find(person => person.id === activeId);
+  const radii = placeCircularRings(rings, [selected, ...middle]).map(ring => ring.radius);
+  const xs = layout.people.map(person => person.x);
+  const ys = layout.people.map(person => person.y);
+  const paddingX = TREE_CARD.width / 2 + 44;
+  const paddingY = TREE_CARD.height / 2 + 44;
+  const center = { x: paddingX - Math.min(...xs), y: paddingY - Math.min(...ys) };
+  moveCircularCards(layout.people, center);
+  return { ...layout, sectors: [], radii, center, width: center.x + Math.max(...xs) + paddingX,
+    height: center.y + Math.max(...ys) + paddingY };
 }

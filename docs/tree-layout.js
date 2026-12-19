@@ -10,24 +10,32 @@ function getRelativeIds(people, person, from, role) {
 function focusFamilyBranch(people, id) {
   const branch = new Map();
   const families = new Set();
+  const partners = new Map();
 
   // Follow each direction independently so an ancestor's other descendants stay hidden.
-  for (const [from, role] of [["childOf", "parents"], ["parentIn", "children"]]) {
-    const lineage = new Set([id]);
-    for (const memberId of lineage) {
+  function trace(from, role) {
+    const lineage = new Map([[id, 0]]);
+    for (const [memberId, distance] of lineage) {
       const person = people.get(memberId);
       branch.set(memberId, person);
       for (const family of person[from]) families.add(family);
-      for (const relativeId of getRelativeIds(people, person, from, role)) lineage.add(relativeId);
+      for (const relativeId of getRelativeIds(people, person, from, role)) {
+        if (!lineage.has(relativeId)) lineage.set(relativeId, distance + 1);
+      }
       if (role === "children") {
         for (const partnerId of getRelativeIds(people, person, from, "parents")) {
           branch.set(partnerId, people.get(partnerId));
+          if (!partners.has(partnerId)) partners.set(partnerId, distance);
         }
       }
     }
+    lineage.delete(id);
+    return lineage;
   }
 
-  return { people: branch, families: [...families] };
+  const ancestors = trace("childOf", "parents");
+  const descendants = trace("parentIn", "children");
+  return { people: branch, families: [...families], ancestors, descendants, partners };
 }
 
 function layoutFamilyTree(people, families) {

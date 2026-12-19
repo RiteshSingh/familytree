@@ -5,6 +5,9 @@ function createFamilyTreeView(container, onSelect) {
   const display = find("tree-display");
   const branchPicker = find("tree-branch-picker");
   const branchList = find("tree-branch-list");
+  const lineagePanel = find("tree-lineage");
+  const lineageName = find("tree-lineage-name");
+  const lineageRelatives = find("tree-lineage-relatives");
   const viewport = find("tree-viewport");
   const scene = find("tree-scene");
   const zoomLabel = find("tree-zoom-level");
@@ -19,6 +22,7 @@ function createFamilyTreeView(container, onSelect) {
   const camera = { x: 0, y: 0, zoom: 1 };
   let data;
   let layout;
+  let lineage;
   let activeId;
   let choiceButton;
   let focused = false;
@@ -50,7 +54,7 @@ function createFamilyTreeView(container, onSelect) {
   }
 
   function polarPoint(radius, angle) {
-    return [layout.center + radius * Math.cos(angle), layout.center + radius * Math.sin(angle)];
+    return [layout.center.x + radius * Math.cos(angle), layout.center.y + radius * Math.sin(angle)];
   }
 
   function arc(radius, start, end, move = "M") {
@@ -94,7 +98,7 @@ function createFamilyTreeView(container, onSelect) {
       const inner = Math.max(0, Math.min(...radii) - cardRadius - 12);
       const outer = Math.max(...radii) + cardRadius + 28;
       const { start, end, index } = sector;
-      const edge = inner ? arc(inner, end, start, "L") : `L ${center} ${center}`;
+      const edge = inner ? arc(inner, end, start, "L") : `L ${center.x} ${center.y}`;
       return svgElement("path", {
         class: `tree-sector tree-tone-${index}`, d: `${arc(outer, start, end)} ${edge} Z`
       });
@@ -102,8 +106,8 @@ function createFamilyTreeView(container, onSelect) {
     svg.append(...sectorPaths);
     const interval = Math.ceil(radii.length / 12);
     radii.forEach((radius, index) => {
-      if (index % interval === 0 || index === radii.length - 1) {
-        svg.append(svgElement("circle", { class: "tree-ring", cx: center, cy: center, r: radius }));
+      if ((focused && index < 2) || index % interval === 0 || index === radii.length - 1) {
+        svg.append(svgElement("circle", { class: "tree-ring", cx: center.x, cy: center.y, r: radius }));
       }
     });
     return sectorPaths;
@@ -150,10 +154,69 @@ function createFamilyTreeView(container, onSelect) {
     branchList.scrollTop = 0;
   }
 
+  function lineageList(ids) {
+    const list = document.createElement("ul");
+    for (const id of ids) {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "person-button";
+      button.textContent = data.people.get(id).displayName;
+      button.addEventListener("click", () => {
+        onSelect(id, { revealInTree: true });
+        lineageName.focus({ preventScroll: true });
+      });
+      row.append(button);
+      list.append(row);
+    }
+    return list;
+  }
+
+  function lineageGroup(relatives, immediateLabel, laterLabel, direction, grandLabel) {
+    const group = document.createElement("section");
+    const heading = document.createElement("h3");
+    heading.textContent = immediateLabel;
+    group.append(heading);
+    const generations = new Map();
+    for (const [id, distance] of relatives) {
+      if (!generations.has(distance)) generations.set(distance, []);
+      generations.get(distance).push(id);
+    }
+    if (generations.has(1)) group.append(lineageList(generations.get(1)));
+    else {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "None recorded";
+      group.append(empty);
+    }
+    if (generations.size > 1) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = laterLabel;
+      details.append(summary);
+      for (const [distance, ids] of generations) {
+        if (distance === 1) continue;
+        const title = document.createElement("h4");
+        title.textContent = distance === 2 ? grandLabel : `${distance} generations ${direction}`;
+        details.append(title, lineageList(ids));
+      }
+      group.append(details);
+    }
+    return group;
+  }
+
+  function focusedCircleRoute(members) {
+    const x = members.reduce((sum, person) => sum + person.x, 0) / members.length;
+    const y = members.reduce((sum, person) => sum + person.y + TREE_CARD.height / 2, 0) / members.length;
+    const path = members.map(person => `M ${person.x} ${person.y + TREE_CARD.height / 2} L ${x} ${y}`).join(" ");
+    return { path, x, y };
+  }
+
   function routeFamily(family, svg) {
     const members = [...new Set([...family.parents, ...family.children])];
     if (members.length < 2) return;
-    const { path, x, y } = circular ? circularRoute(family, members) : linearRoute(family);
+    const { path, x, y } = !circular ? linearRoute(family)
+      : focused ? focusedCircleRoute(members) : circularRoute(family, members);
     const group = svgElement("g", { class: "tree-route" });
     group.append(
       svgElement("path", { d: path }),
@@ -167,16 +230,28 @@ function createFamilyTreeView(container, onSelect) {
   }
 
   function build() {
-    const { people, families } = focused ? focusFamilyBranch(data.people, activeId) : data;
-    layout = circular ? layoutCircularTree(people, families) : layoutFamilyTree(people, families);
+    lineage = focused ? focusFamilyBranch(data.people, activeId) : null;
+    const { people, families } = lineage || data;
+    if (!circular) layout = layoutFamilyTree(people, families);
+    else if (focused) layout = layoutFocusedCircle(lineage, activeId);
+    else layout = layoutCircularTree(people, families);
     cards.clear();
     routesByPerson.clear();
     scene.classList.toggle("tree-circular", circular);
     viewport.classList.toggle("tree-circular-viewport", circular);
     const hasBranches = circular && layout.sectors.length > 0;
     branchPicker.hidden = !hasBranches;
-    display.classList.toggle("tree-display-branches", hasBranches);
+    lineagePanel.hidden = !focused;
+    display.classList.toggle("tree-display-sidebar", hasBranches || focused);
     find("tree-branch-instructions").hidden = !hasBranches;
+    if (lineage) {
+      lineageName.textContent = people.get(activeId).displayName;
+      lineageRelatives.replaceChildren(
+        lineageGroup(lineage.ancestors, "Parents", "More ancestors", "back", "Grandparents"),
+        lineageGroup(lineage.descendants, "Children", "More descendants", "down", "Grandchildren")
+      );
+      lineageRelatives.scrollTop = 0;
+    }
     scene.style.width = layout.width + "px";
     scene.style.height = layout.height + "px";
     const links = svgElement("svg", {
@@ -248,6 +323,28 @@ function createFamilyTreeView(container, onSelect) {
     paint();
   }
 
+  function frameImmediateFamily() {
+    const relatives = direction => [...direction].filter(([, distance]) => distance === 1).map(([id]) => id);
+    const visible = [activeId, ...relatives(lineage.ancestors), ...relatives(lineage.descendants)].map(id => cards.get(id));
+    const xs = visible.map(card => card.x);
+    const ys = visible.map(card => card.y);
+    const left = Math.min(...xs) - TREE_CARD.width / 2;
+    const right = Math.max(...xs) + TREE_CARD.width / 2;
+    const top = Math.min(...ys) - TREE_CARD.height / 2;
+    const bottom = Math.max(...ys) + TREE_CARD.height / 2;
+    const { width, height } = size();
+    const zoom = Math.min(1, (width - 32) / (right - left), (height - 32) / (bottom - top));
+    if (zoom < 0.58) {
+      center(activeId);
+      return;
+    }
+    camera.zoom = zoom;
+    camera.x = (width - (left + right) * zoom) / 2;
+    camera.y = (height - (top + bottom) * zoom) / 2;
+    atOverview = false;
+    paint();
+  }
+
   function select(id, reveal = false) {
     const changed = activeId !== id;
     const rebuild = changed && focused && layout;
@@ -265,7 +362,10 @@ function createFamilyTreeView(container, onSelect) {
       updateChildren(person);
       focusButton.disabled = !person;
     }
-    if ((reveal || rebuild) && layout && viewport.clientWidth) center(id);
+    if ((reveal || rebuild) && layout && viewport.clientWidth) {
+      if (focused) frameImmediateFamily();
+      else center(id);
+    }
     if (restoreFocus) cards.get(id)?.button.focus({ preventScroll: true });
   }
 
@@ -411,9 +511,8 @@ function createFamilyTreeView(container, onSelect) {
   display.addEventListener("click", event => {
     const branch = event.target.closest("button[data-ancestor]");
     if (!branch || (dragged && event.detail && viewport.contains(branch))) return;
-    onSelect(branch.dataset.ancestor, { revealInTree: true });
-    if (focused) fit();
-    else setFocusMode(true);
+    onSelect(branch.dataset.ancestor);
+    setFocusMode(true);
     focusButton.focus({ preventScroll: true });
   });
   display.addEventListener("keydown", event => {
@@ -428,8 +527,8 @@ function createFamilyTreeView(container, onSelect) {
     const card = event.target.closest(".tree-person");
     if (!card) return;
     const id = card.dataset.person;
-    onSelect(id);
-    if (camera.zoom < 0.55) center(id);
+    onSelect(id, { revealInTree: focused });
+    if (!focused && camera.zoom < 0.55) center(id);
   });
   viewport.addEventListener("wheel", event => {
     event.preventDefault();
@@ -477,8 +576,8 @@ function createFamilyTreeView(container, onSelect) {
     focusButton.setAttribute("aria-pressed", String(focused));
     fitButton.textContent = focused ? "Fit branch" : "Fit whole tree";
     build();
-    select(activeId, !circular);
-    if (circular) fit();
+    select(activeId, focused || !circular);
+    if (!focused && circular) fit();
   }
   focusButton.addEventListener("click", () => setFocusMode(!focused));
   new ResizeObserver(() => {
@@ -507,8 +606,8 @@ function createFamilyTreeView(container, onSelect) {
       circular = nextCircular;
       closeChoices();
       if (!layout || changed) build();
-      select(id, !circular);
-      if (circular) fit();
+      select(id, focused || !circular);
+      if (!focused && circular) fit();
       previousSize = size();
     },
     select
