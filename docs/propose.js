@@ -20,13 +20,16 @@ const recordProposalDialog = (() => {
   const parents = byId("proposal-parent");
   const relatives = byId("relative-person");
   const personInputs = role => ({ person: byId(role + "-person"), name: byId(role + "-name"), nameChoice: byId(role + "-name-choice") });
-  const parentInputs = ["mother", "father"].map(role => ({ role, ...personInputs(role), profile: byId(role + "-profile") }));
+  const parentInputs = ["mother", "father"].map(role => ({ role, ...personInputs(role) }));
   const otherParent = personInputs("other-parent");
   const childPartner = personInputs("child-partner");
   const marriageInputs = { marriageDate: byId("marriage-date"), marriagePlace: byId("marriage-place") };
   const familyHint = byId("family-choice-hint");
-  const ready = byId("proposal-ready");
   const status = byId("proposal-status");
+  const review = byId("proposal-review");
+  const reviewButton = byId("review-proposal");
+  const changeList = byId("proposal-changes");
+  const draft = [];
   let selection;
   const personFields = {
     name: "Name", sex: "Sex", email: "Email", birthDate: "Birth date", birthPlace: "Birth place",
@@ -56,19 +59,43 @@ const recordProposalDialog = (() => {
     for (const id of sorted) option(select, id, nameOf(id) + " · " + id);
   }
 
-  function showName({ name, nameChoice }, visible, required = true) {
+  function showNewPerson({ name, nameChoice, profile }, visible, required = true) {
     nameChoice.hidden = !visible;
     name.disabled = !visible;
     name.required = visible && required;
+    if (profile) profile.section.hidden = profile.section.disabled = !visible;
   }
 
-  function readPerson({ person, name, nameChoice }) {
-    if (!nameChoice.hidden) {
-      if (!name.value.trim()) throw new Error("Enter a name for each new person.");
-      return { name: name.value.trim() };
+  function createProfile(section, title, defaultSex = "") {
+    const details = byId("person-profile-template").content.firstElementChild.cloneNode(true);
+    details.querySelector("summary").textContent = title;
+    const fields = details.querySelector(".proposal-fields");
+    const definitions = Object.entries(personFields).filter(([key]) => key !== "name").map(([key, label]) => ({
+      key, label, input: key === "sex" ? "sex" : "text", value: key === "sex" && defaultSex !== "role" ? defaultSex : ""
+    }));
+    renderInputs(fields, definitions, false, false);
+    if (defaultSex === "role") {
+      const sex = fields.querySelector('[data-key="sex"]');
+      sex.prepend(new Option("Use parent role", "role"));
+      sex.value = defaultSex;
     }
-    if (person.value) return { id: person.value };
-    return undefined;
+    section.replaceChildren(details);
+    return { section, details, fields, note: details.querySelector("textarea"), defaultSex };
+  }
+
+  function readPerson({ person, name, nameChoice, profile, ancestry }) {
+    if (nameChoice.hidden) return person.value ? { id: person.value } : undefined;
+    const trimmedName = name.value.trim();
+    if (!trimmedName) throw new Error("Enter a name for each new person.");
+    const choice = { name: trimmedName };
+    const details = Object.fromEntries([...profile.fields.querySelectorAll("[data-key]")]
+      .map(field => [field.dataset.key, field.value.trim()])
+      .filter(([key, value]) => key === "sex" ? value !== profile.defaultSex : value));
+    const note = profile.note.value.trim();
+    if (Object.keys(details).length) choice.details = details;
+    if (note) choice.note = note;
+    if (ancestry) choice.parents = ancestry.read();
+    return choice;
   }
 
   function populateParentFamilies(select, [mother, father], subject) {
@@ -92,19 +119,21 @@ const recordProposalDialog = (() => {
     const inputs = ["mother", "father"].map(role => ({
       person: section.querySelector(`[data-person="${role}"]`),
       name: section.querySelector(`[data-name="${role}"]`),
-      nameChoice: section.querySelector(`[data-name-choice="${role}"]`)
+      nameChoice: section.querySelector(`[data-name-choice="${role}"]`),
+      profile: createProfile(section.querySelector(`[data-profile="${role}"]`),
+        role === "mother" ? "Mother’s details" : "Father’s details", parentSex[role])
     }));
     const familySelect = section.querySelector("[data-family]");
     const familyChoice = section.querySelector("[data-family-choice]");
     for (const input of inputs) {
       populatePeople(input.person, subjectId, true);
       input.person.addEventListener("change", () => {
-        showName(input, input.person.value === "new", false);
+        showNewPerson(input, input.person.value === "new", false);
         populateParentFamilies(familySelect, inputs.map(({ person }) => person.value));
         familyChoice.hidden = !familySelect.options.length;
       });
     }
-    container.replaceChildren(section);
+    container.append(section);
     return {
       show(visible) { section.hidden = section.disabled = !visible; },
       read() {
@@ -133,9 +162,7 @@ const recordProposalDialog = (() => {
 
   function renderParentFamilies() {
     for (const input of parentInputs) {
-      const isNew = !input.person.value;
-      showName(input, isNew);
-      input.profile.hidden = input.profile.disabled = !isNew;
+      showNewPerson(input, !input.person.value);
     }
     byId("parents-name-hint").hidden = parentInputs.every(({ nameChoice }) => nameChoice.hidden);
     populateParentFamilies(parents, parentInputs.map(({ person }) => person.value), selection.record.id);
@@ -156,10 +183,10 @@ const recordProposalDialog = (() => {
     byId("other-parent-label").textContent = addingParent ? (relationship === "mother" ? "Father" : "Mother") : "Other parent";
     byId("other-parent-role-choice").hidden = !(relationship === "sibling" && family && !family.parents.length && otherParent.person.value);
     byId("other-parent-hint").hidden = !family?.children.length;
-    showName(otherParent, !byId("other-parent-choice").hidden && otherParent.person.value === "new");
+    showNewPerson(otherParent, canAddOtherParent && otherParent.person.value === "new");
     byId("child-partner-choice").hidden = !(addingChildOrSibling && newPerson);
     byId("relative-partner-label").textContent = relationship === "sibling" ? "Sibling’s partner" : "Child’s partner";
-    showName(childPartner, !byId("child-partner-choice").hidden && childPartner.person.value === "new");
+    showNewPerson(childPartner, addingChildOrSibling && newPerson && childPartner.person.value === "new");
     const marriageTitle = { child: "Child’s marriage and partner", sibling: "Sibling’s marriage and partner", partner: "Marriage to this partner" };
     renderMarriage(addingParent || addingPartner || (addingChildOrSibling && newPerson), marriageTitle[relationship] || "Parents’ marriage",
       addingChildOrSibling ? undefined : family);
@@ -233,7 +260,6 @@ const recordProposalDialog = (() => {
     if (kind === "fact" && !fact) return;
     selection = { kind, record, relationship, recordType, fact, draft: {} };
     form.reset();
-    ready.hidden = true;
     status.hidden = true;
     parents.replaceChildren();
     relatives.replaceChildren();
@@ -242,19 +268,17 @@ const recordProposalDialog = (() => {
     byId("parent-choice").hidden = !["add", "relationship", "parents"].includes(kind);
     byId("relative-choice").hidden = kind !== "relationship";
     byId("both-parents").hidden = kind !== "parents";
-    for (const input of [...parentInputs, otherParent, childPartner]) showName(input, false);
+    for (const input of [...parentInputs, otherParent, childPartner]) showNewPerson(input, false);
     for (const id of ["other-parent-choice", "child-partner-choice", "relationship-marriage"]) byId(id).hidden = true;
     byId("note-choice").hidden = ["relationship", "parents", "fact"].includes(kind);
     byId("proposal-note").required = kind === "note";
     if (kind === "parents") {
       for (const input of parentInputs) {
-        const { person, role, profile } = input;
+        const { person, role } = input;
         const title = role === "mother" ? "Mother" : "Father";
         populatePeople(person, id);
-        profile.querySelector("details").open = false;
-        renderInputs(byId(role + "-fields"), Object.entries(personFields).filter(([key]) => key !== "name")
-          .map(([key, label]) => ({ key, label, input: key === "sex" ? "sex" : "text", value: key === "sex" ? parentSex[role] : "" })), false, false);
-        input.ancestry = createAncestry(byId(role + "-ancestry"), title + "’s parents", id);
+        input.profile = createProfile(byId(role + "-profile"), title + "’s details", parentSex[role]);
+        input.ancestry = createAncestry(input.profile.details, title + "’s parents", id);
       }
       renderParentFamilies();
       familyHint.textContent = "The two parents will be listed as partners in this family.";
@@ -267,8 +291,14 @@ const recordProposalDialog = (() => {
         const title = relationship[0].toUpperCase() + relationship.slice(1) + "’s parents";
         selection.ancestry = createAncestry(byId("relative-ancestry"), title, id);
       }
-      if (relationship !== "partner") populatePeople(otherParent.person, id, true);
-      if (relationship === "child" || relationship === "sibling") populatePeople(childPartner.person, id, true);
+      if (relationship !== "partner") {
+        populatePeople(otherParent.person, id, true);
+        otherParent.profile = createProfile(byId("other-parent-profile"), "Other parent’s details", "role");
+      }
+      if (relationship === "child" || relationship === "sibling") {
+        populatePeople(childPartner.person, id, true);
+        childPartner.profile = createProfile(byId("child-partner-profile"), "Partner’s details");
+      }
       const matching = [...families.values()].filter(family => {
         const slots = family.editor.slots;
         if (relationship === "mother") return family.children.includes(id) && !slots.WIFE;
@@ -316,7 +346,7 @@ const recordProposalDialog = (() => {
     if (selection.kind === "parents") renderMarriage(true, "Parents’ marriage", families.get(parents.value));
   });
   byId("close-proposal").addEventListener("click", () => dialog.close());
-  form.addEventListener("input", () => { ready.hidden = true; status.hidden = true; });
+  form.addEventListener("input", () => { status.hidden = true; });
 
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -342,7 +372,7 @@ const recordProposalDialog = (() => {
     if (kind === "add" && family) proposal.role = "child";
     try {
       if (kind === "parents") {
-        const [mother, father] = parentInputs.map(readParentProfile);
+        const [mother, father] = parentInputs.map(readPerson);
         if (mother.id && mother.id === father.id) throw new Error("Select a different person for each parent.");
         if (family?.children.includes(record.id) && family.editor.slots.WIFE && family.editor.slots.HUSB) {
           throw new Error("These parents are already linked to this person in the selected family.");
@@ -361,40 +391,97 @@ const recordProposalDialog = (() => {
       return;
     }
     const context = byId("proposal-context").value.trim();
-    const body = [
-      "<!-- rampur-kalan-record-proposal-v1 -->",
-      "\x60\x60\x60json", JSON.stringify(proposal, null, 2), "\x60\x60\x60",
-      ...(context ? ["", "### Context or sources", "", context] : [])
-    ].join("\n");
-    const issue = new URL("https://github.com/RiteshSingh/familytree/issues/new");
-    const title = kind === "add" ? "Add " + values.name.replaceAll("/", "") : byId("proposal-title").textContent;
-    issue.searchParams.set("title", "Record proposal · " + title.slice(0, 135));
-    issue.searchParams.set("body", body);
-    const prefilled = issue.href.length < 7000;
-    if (!prefilled) issue.searchParams.delete("body");
-    byId("proposal-issue").href = issue.href;
-    byId("proposal-body").value = body;
-    byId("proposal-copy").open = !prefilled;
-    byId("proposal-instructions").textContent = prefilled
-      ? "Sign in to GitHub if prompted, then review the issue and select Submit new issue."
-      : "Copy the issue text below and paste it into the GitHub issue before submitting.";
-    ready.hidden = false;
-    byId("proposal-issue").focus();
+    let title = byId("proposal-title").textContent;
+    if (kind === "add") title = "Add " + values.name.replaceAll("/", "");
+    if (kind === "relationship") title += " · " + (proposal.relativeId ? nameOf(proposal.relativeId) : values.name.replaceAll("/", ""));
+    const changedFields = selectedFields().filter(({ key }) => Object.hasOwn(values, key)).map(({ label }) => label);
+    if (kind === "edit" && note) changedFields.push("Note");
+    let detail = "";
+    if (["edit", "family", "fact"].includes(kind)) detail = changedFields.join(", ");
+    if (kind === "note") detail = note.split(/\r?\n/, 1)[0].slice(0, 80);
+    const entry = { proposal, title, detail, context };
+    const next = [...draft, entry];
+    if (next.length > 50 || issuePayload(next).length > 40_000) {
+      status.textContent = "This draft is full. Submit it or remove an edit before adding another change.";
+      status.hidden = false;
+      return;
+    }
+    draft.push(entry);
+    updateReviewButton();
+    dialog.close();
   });
 
-  function readParentProfile(input) {
-    const choice = readPerson(input);
-    if (choice.id) return choice;
-    const { role, ancestry } = input;
-    const details = Object.fromEntries([...byId(role + "-fields").querySelectorAll("[data-key]")]
-      .map(field => [field.dataset.key, field.value.trim()])
-      .filter(([key, value]) => key === "sex" ? value !== parentSex[role] : value));
-    const note = byId(role + "-note").value.trim();
-    if (Object.keys(details).length) choice.details = details;
-    if (note) choice.note = note;
-    choice.parents = ancestry.read();
-    return choice;
+  function issuePayload(entries) {
+    const changes = entries.map(({ proposal }) => proposal);
+    return JSON.stringify(changes.length === 1 ? changes[0] : { kind: "batch", changes }, null, 2);
   }
+
+  function updateReviewButton() {
+    reviewButton.hidden = !draft.length;
+    reviewButton.textContent = `Review proposal (${draft.length})`;
+  }
+
+  function renderReview() {
+    const multiple = draft.length > 1;
+    const descriptions = draft.map(({ title, detail }, index) => `${index + 1}. ${title}${detail ? " · " + detail : ""}`);
+    const body = [
+      "<!-- rampur-kalan-record-proposal-v1 -->",
+      "\x60\x60\x60json", issuePayload(draft), "\x60\x60\x60",
+      ...(multiple ? ["", "### Proposed changes", "", ...descriptions] : []),
+      ...draft.flatMap(({ context }, index) => context
+        ? ["", "### Context or sources" + (multiple ? ` for change ${index + 1}` : ""), "", context] : [])
+    ].join("\n");
+    const issue = new URL("https://github.com/RiteshSingh/familytree/issues/new");
+    const title = multiple ? `${draft.length} changes` : draft[0].title;
+    issue.searchParams.set("title", "Record proposal · " + title.slice(0, 135));
+    issue.searchParams.set("body", body);
+    const tooLong = body.length > 60_000;
+    const prefilled = !tooLong && issue.href.length < 7000;
+    if (!prefilled) issue.searchParams.delete("body");
+    const issueLink = byId("proposal-issue");
+    issueLink.href = issue.href;
+    issueLink.hidden = tooLong;
+    byId("proposal-body").value = body;
+    byId("proposal-copy").open = !prefilled && !tooLong;
+    byId("proposal-instructions").textContent = tooLong ? "Remove some changes to fit this draft into one issue." : prefilled
+      ? "Sign in to GitHub if prompted, then review the issue and select Submit new issue."
+      : "Copy the issue text below and paste it into the GitHub issue before submitting.";
+
+    changeList.replaceChildren();
+    draft.forEach(({ title, detail }, index) => {
+      const item = document.createElement("li");
+      const description = document.createElement("span");
+      description.textContent = detail ? title + " · " + detail : title;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "record-action";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove change ${index + 1} · ${title}`);
+      remove.addEventListener("click", () => {
+        draft.splice(index, 1);
+        updateReviewButton();
+        if (!draft.length) return review.close();
+        renderReview();
+        changeList.querySelectorAll("button")[Math.min(index, draft.length - 1)].focus();
+      });
+      item.append(description, remove);
+      changeList.append(item);
+    });
+  }
+
+  reviewButton.addEventListener("click", () => {
+    renderReview();
+    review.showModal();
+  });
+  byId("close-proposal-review").addEventListener("click", () => review.close());
+  byId("clear-proposal").addEventListener("click", () => {
+    draft.length = 0;
+    updateReviewButton();
+    review.close();
+  });
+  review.addEventListener("close", () => {
+    if (!draft.length) byId("show-directory").focus();
+  });
 
   function collectRelationship(proposal, family) {
     const { relationship, record, ancestry } = selection;

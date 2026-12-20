@@ -65,19 +65,18 @@ function factEditors(block) {
   }));
 }
 
-function editFact(block, ref, values, eol) {
-  const entry = entriesIn(block).find(node => String(node.line) === ref);
-  const fields = entry && fieldsFor(entry);
-  if (!fields?.size || !Object.keys(values).length) throw new Error("Choose an editable detail with at least one change.");
+function editFacts(block, changes, eol) {
+  const entries = new Map(entriesIn(block).map(entry => [String(entry.line), entry]));
   const lines = block.match(/[^\r\n]*(?:\r\n|\n|\r|$)/g).filter(Boolean);
   const insertions = new Map();
+  const proposed = new Map();
 
   function removeContinuation(node) {
     lines[node.line] = "";
     node.children.forEach(removeContinuation);
   }
 
-  function write(field, value) {
+  function write(field, value, entry) {
     const { node, tag, parent, input } = field;
     const level = node?.level ?? parent.level + 1;
     const remaining = node?.children.filter(child => !continuations.has(child.tag));
@@ -100,24 +99,35 @@ function editFact(block, ref, values, eol) {
     }
   }
 
-  for (const [key, value] of Object.entries(values)) {
-    const field = fields.get(key);
-    if (!field || typeof value !== "string" || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value) ||
-        (field.input === "note" ? value.length > 1500 : /[\r\n]/.test(value) || Buffer.byteLength(value) > 240) ||
-        (field.input === "sex" && !["", "F", "M", "U", "X"].includes(value))) {
-      throw new Error("This detail contains an unsupported field or value.");
-    }
-    if (value === field.value) continue;
-    write(field, value);
-    if (field.input === "name") {
-      const [given, surname] = value.split("/");
-      for (const [tag, part] of [["GIVN", given.trim()], ["SURN", (surname || "").trim()]]) {
-        const node = field.node.children.find(child => child.tag === tag);
-        if (node) write({ node, tag, input: "text" }, part);
+  for (const { ref, values } of changes) {
+    const entry = entries.get(ref);
+    const fields = entry && fieldsFor(entry);
+    if (!fields?.size || !Object.keys(values).length) throw new Error("Choose an editable detail with at least one change.");
+    for (const [key, value] of Object.entries(values)) {
+      const field = fields.get(key);
+      if (!field || typeof value !== "string" || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value) ||
+          (field.input === "note" ? value.length > 1500 : /[\r\n]/.test(value) || Buffer.byteLength(value) > 240) ||
+          (field.input === "sex" && !["", "F", "M", "U", "X"].includes(value))) {
+        throw new Error("This detail contains an unsupported field or value.");
+      }
+      const fieldRef = `${ref}/${key}`;
+      if (proposed.has(fieldRef)) {
+        if (proposed.get(fieldRef) !== value) throw new Error("Two changes propose different values for the same detail.");
+        continue;
+      }
+      proposed.set(fieldRef, value);
+      if (value === field.value) continue;
+      write(field, value, entry);
+      if (field.input === "name") {
+        const [given, surname] = value.split("/");
+        for (const [tag, part] of [["GIVN", given.trim()], ["SURN", (surname || "").trim()]]) {
+          const node = field.node.children.find(child => child.tag === tag);
+          if (node) write({ node, tag, input: "text" }, part, entry);
+        }
       }
     }
   }
   return lines.map((line, index) => line + (insertions.get(index) || "")).join("");
 }
 
-module.exports = { factEditors, editFact };
+module.exports = { factEditors, editFacts };

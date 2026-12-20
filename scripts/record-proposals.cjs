@@ -2,7 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
-const { factEditors, editFact } = require("./gedcom-facts.cjs");
+const { factEditors, editFacts } = require("./gedcom-facts.cjs");
 
 const personTags = { name: "NAME", sex: "SEX", email: "EMAIL" };
 const eventTags = {
@@ -11,6 +11,7 @@ const eventTags = {
   marriageDate: ["MARR", "DATE"], marriagePlace: ["MARR", "PLAC"]
 };
 const personFields = [...Object.keys(personTags), "birthDate", "birthPlace", "deathDate", "deathPlace"];
+const personDetailFields = personFields.filter(key => key !== "name");
 const familyFields = ["marriageDate", "marriagePlace"];
 const marker = "<!-- rampur-kalan-record-proposal-v1 -->";
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/;
@@ -103,6 +104,16 @@ function revision(block) {
   return createHash("sha256").update(block.replace(/\r\n/g, "\n")).digest("hex");
 }
 
+function recordBlock(text, type, id) {
+  const target = records(text, type)[recordIndex(id)];
+  return target ? text.slice(target.start, target.end) : "";
+}
+
+function hasRevision(source, type, id, expected) {
+  const block = recordBlock(source, type, id);
+  return block && revision(block) === expected;
+}
+
 function editorData(text, type, fields, includeFacts = false) {
   return records(text, type).map(({ start, end }) => {
     const block = text.slice(start, end);
@@ -148,6 +159,9 @@ function linkMember(text, familyRef, slot, personRef, eol) {
 
 function personChoice(people, choice, newRef, role, sex) {
   if (typeof choice?.id === "string" && choice.name === undefined) {
+    if (choice.details !== undefined || choice.note !== undefined) {
+      throw new Error("Existing people must be edited separately.");
+    }
     const record = people[recordIndex(choice.id)];
     if (!record) throw new Error(`The selected ${role} could not be found.`);
     return { ref: record.id };
@@ -155,10 +169,13 @@ function personChoice(people, choice, newRef, role, sex) {
   if (choice?.id !== undefined || !validField(choice?.name) || !choice.name.trim()) {
     throw new Error(`Enter a name for the new ${role}.`);
   }
+  const { details, note } = choice;
+  if ((details !== undefined && !validFields(details, personDetailFields)) ||
+      (note !== undefined && !validNote(note))) throw new Error(`Invalid details for the ${role}.`);
   if (people.some(record => record.id === newRef)) throw new Error("This proposal was already merged.");
   const values = { name: choice.name.trim() };
   if (sex) values.sex = sex;
-  return { ref: newRef, values };
+  return { ref: newRef, values: Object.assign(values, details), note };
 }
 
 function linkPersonChoice(text, familyRef, slot, { ref, values, note = "" }, eol) {
@@ -186,27 +203,22 @@ function verifyAcyclic(text) {
   if (ready.length !== people.length) throw new Error("This relationship would create a loop in the family tree.");
 }
 
-function addParents(text, { id, expected, mother, father, family, marriage }, issueNumber, eol) {
-  if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) throw new Error("The proposal needs a GitHub issue number.");
+function addParents(text, { id, expected, mother, father, family, marriage }, proposalKey, eol, source) {
   const people = records(text, "INDI");
   const subject = people[recordIndex(id)];
-  if (!subject || revision(text.slice(subject.start, subject.end)) !== expected) {
+  if (!subject || !hasRevision(source, "INDI", id, expected)) {
     throw new Error("This person changed. Ask for a fresh proposal.");
   }
   const parents = [
     { choice: mother, role: "mother", slot: "WIFE", sex: "F" },
     { choice: father, role: "father", slot: "HUSB", sex: "M" }
   ].map(({ choice, role, slot, sex }) => {
-    const parent = personChoice(people, choice, `@PROPOSAL${issueNumber}${role.toUpperCase()}@`, role, sex);
+    const parent = personChoice(people, choice, `@PROPOSAL${proposalKey}${role.toUpperCase()}@`, role, sex);
     if (parent.ref === subject.id) throw new Error(`Select a different person for the ${role}.`);
-    const { details, note, parents } = choice;
-    if (!parent.values && [details, note, parents].some(value => value !== undefined)) {
+    if (!parent.values && choice.parents !== undefined) {
       throw new Error("Existing people must be edited separately.");
     }
-    if ((details !== undefined && !validFields(details, personFields.filter(key => key !== "name"))) ||
-        (note !== undefined && !validNote(note))) throw new Error(`Invalid details for the ${role}.`);
-    if (details) Object.assign(parent.values, details);
-    return { ...parent, slot, role, note, parents };
+    return { ...parent, slot, role, parents: choice.parents };
   });
   const [motherRef, fatherRef] = parents.map(parent => parent.ref);
   if (motherRef === fatherRef) throw new Error("Select a different person for each parent.");
@@ -215,7 +227,7 @@ function addParents(text, { id, expected, mother, father, family, marriage }, is
     ...record, slots: household(text.slice(record.start, record.end))
   }));
   const target = family && households[recordIndex(family.id)];
-  if (family && (!target || revision(text.slice(target.start, target.end)) !== family.expected)) {
+  if (family && (!target || !hasRevision(source, "FAM", family.id, family.expected))) {
     throw new Error("This household changed. Ask for a fresh proposal.");
   }
   const hasPair = ({ slots }) => slots.WIFE === motherRef && slots.HUSB === fatherRef;
@@ -240,12 +252,12 @@ function addParents(text, { id, expected, mother, father, family, marriage }, is
     }
   }
 
-  const familyRef = target?.id || `@PROPOSALF${issueNumber}@`;
+  const familyRef = target?.id || `@PROPOSALF${proposalKey}@`;
   let result = target ? text : appendFamily(text, familyRef, eol);
   for (const parent of parents) {
     result = linkPersonChoice(result, familyRef, parent.slot, parent, eol);
     if (parent.parents !== undefined) {
-      result = linkPersonParents(result, parent.parents, { source: text, people, issueNumber, prefix: parent.role.toUpperCase(), personRef: parent.ref, eol });
+      result = linkPersonParents(result, parent.parents, { source, people, proposalKey, prefix: parent.role.toUpperCase(), personRef: parent.ref, eol });
     }
   }
   result = linkMember(result, familyRef, "CHIL", subject.id, eol);
@@ -254,11 +266,11 @@ function addParents(text, { id, expected, mother, father, family, marriage }, is
   return result;
 }
 
-function linkPersonParents(text, choices, { source, people, issueNumber, prefix = "", personRef, eol }) {
+function linkPersonParents(text, choices, { source, people, proposalKey, prefix = "", personRef, eol }) {
   if (!choices || (!choices.mother && !choices.father)) throw new Error("Choose at least one parent.");
   const { mother, father, family } = choices;
-  const wife = mother && personChoice(people, mother, `@PROPOSAL${issueNumber}${prefix}MOTHER@`, "mother", "F");
-  const husband = father && personChoice(people, father, `@PROPOSAL${issueNumber}${prefix}FATHER@`, "father", "M");
+  const wife = mother && personChoice(people, mother, `@PROPOSAL${proposalKey}${prefix}MOTHER@`, "mother", "F");
+  const husband = father && personChoice(people, father, `@PROPOSAL${proposalKey}${prefix}FATHER@`, "father", "M");
   if (wife && husband && wife.ref === husband.ref) throw new Error("Select a different person for each parent.");
   const families = records(text, "FAM");
   const sameParents = record => {
@@ -275,7 +287,7 @@ function linkPersonParents(text, choices, { source, people, issueNumber, prefix 
     const slots = household(text.slice(record.start, record.end));
     return [slots.WIFE, slots.HUSB].includes(wife.ref) && [slots.WIFE, slots.HUSB].includes(husband.ref);
   })) throw new Error("Use these parents’ existing family. Ask for a fresh proposal.");
-  const ref = target?.id || `@PROPOSALF${issueNumber}${prefix}PARENTS@`;
+  const ref = target?.id || `@PROPOSALF${proposalKey}${prefix}PARENTS@`;
   let result = target ? text : appendFamily(text, ref, eol);
   if (wife) result = linkPersonChoice(result, ref, "WIFE", wife, eol);
   if (husband) result = linkPersonChoice(result, ref, "HUSB", husband, eol);
@@ -296,14 +308,14 @@ function addMarriage(text, familyRef, marriage, eol) {
   return text.slice(0, family.start) + editFields(block, marriage, eol) + text.slice(family.end);
 }
 
-function linkOtherParent(text, choice, people, issueNumber, familyRef, eol) {
+function linkOtherParent(text, choice, people, proposalKey, familyRef, eol) {
   const families = records(text, "FAM");
   const target = families.find(record => record.id === familyRef);
   const slots = household(text.slice(target.start, target.end));
   if (slots.WIFE && slots.HUSB) throw new Error("The selected family already has two parents.");
   const slot = slots.WIFE ? "HUSB" : slots.HUSB ? "WIFE" : { mother: "WIFE", father: "HUSB" }[choice?.role];
   if (slot !== "WIFE" && slot !== "HUSB") throw new Error("Choose whether to add a mother or a father to the family.");
-  const parent = personChoice(people, choice, `@PROPOSAL${issueNumber}COPARENT@`, "other parent", slot === "WIFE" ? "F" : "M");
+  const parent = personChoice(people, choice, `@PROPOSAL${proposalKey}COPARENT@`, "other parent", slot === "WIFE" ? "F" : "M");
   const recordedParent = slots[oppositeSlot(slot)];
   if (recordedParent === parent.ref || slots.CHIL.includes(parent.ref)) throw new Error("Select a different person as the other parent.");
   if (recordedParent && families.some(({ start, end }) => {
@@ -314,13 +326,13 @@ function linkOtherParent(text, choice, people, issueNumber, familyRef, eol) {
   return linkPersonChoice(text, familyRef, slot, parent, eol);
 }
 
-function addRelationship(text, proposal, issueNumber, eol) {
+function addRelationship(text, proposal, proposalKey, eol, source) {
   const { id, expected, relationship, relativeId, family, values, note, otherParent, marriage } = proposal;
   if (!["mother", "father", "partner", "child", "sibling"].includes(relationship)) throw new Error("Unknown relationship.");
   if (relationship === "sibling" && !family) throw new Error("Choose the family that the siblings share.");
   const people = records(text, "INDI");
   const subject = people[recordIndex(id)];
-  if (!subject || revision(text.slice(subject.start, subject.end)) !== expected) {
+  if (!subject || !hasRevision(source, "INDI", id, expected)) {
     throw new Error("This person changed. Ask for a fresh proposal.");
   }
   const relative = relativeId && people[recordIndex(relativeId)];
@@ -338,7 +350,7 @@ function addRelationship(text, proposal, issueNumber, eol) {
   }
   const byParent = relationship === "child" || relationship === "partner";
   const target = family && records(text, "FAM")[recordIndex(family.id)];
-  if (family && (!target || revision(text.slice(target.start, target.end)) !== family.expected)) {
+  if (family && (!target || !hasRevision(source, "FAM", family.id, family.expected))) {
     throw new Error("This household changed. Ask for a fresh proposal.");
   }
   const slots = target ? household(text.slice(target.start, target.end)) : { HUSB: "", WIFE: "", CHIL: [] };
@@ -352,7 +364,7 @@ function addRelationship(text, proposal, issueNumber, eol) {
     mother: "WIFE", father: "HUSB", partner: oppositeSlot(subjectSlot), child: "CHIL", sibling: "CHIL"
   }[relationship];
   if (otherSlot !== "CHIL" && slots[otherSlot]) throw new Error("That family role is already filled.");
-  const relativeRef = relative?.id || "@PROPOSAL" + issueNumber + "@";
+  const relativeRef = relative?.id || `@PROPOSAL${proposalKey}@`;
   if ([slots.HUSB, slots.WIFE, ...slots.CHIL].includes(relativeRef)) throw new Error("That person is already in this household.");
   if (relative) {
     const alreadyLinked = records(text, "FAM").some(({ start, end }) => {
@@ -365,25 +377,24 @@ function addRelationship(text, proposal, issueNumber, eol) {
     });
     if (alreadyLinked) throw new Error("This relationship is already recorded.");
   }
-  if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) throw new Error("The proposal needs a GitHub issue number.");
-  const familyRef = target?.id || "@PROPOSALF" + issueNumber + "@";
-  let result = relative ? text : applyProposal(text, { kind: "add", values, note }, issueNumber);
+  const familyRef = target?.id || `@PROPOSALF${proposalKey}@`;
+  let result = relative ? text : applyChange(text, { kind: "add", values, note }, proposalKey);
   if (!target) {
     result = appendFamily(result, familyRef, eol);
     result = linkMember(result, familyRef, subjectSlot, subject.id, eol);
   }
   result = linkMember(result, familyRef, otherSlot, relativeRef, eol);
-  if (otherParent !== undefined) result = linkOtherParent(result, otherParent, people, issueNumber, familyRef, eol);
+  if (otherParent !== undefined) result = linkOtherParent(result, otherParent, people, proposalKey, familyRef, eol);
   if (relativeParents !== undefined) {
-    result = linkPersonParents(result, relativeParents, { source: text, people, issueNumber, personRef: relativeRef, eol });
+    result = linkPersonParents(result, relativeParents, { source, people, proposalKey, personRef: relativeRef, eol });
   }
   if (addingChildOrSibling && (relativePartner !== undefined || marriage !== undefined)) {
-    const ref = `@PROPOSALF${issueNumber}MARRIAGE@`;
+    const ref = `@PROPOSALF${proposalKey}MARRIAGE@`;
     const childSlot = values.sex === "F" ? "WIFE" : "HUSB";
     result = appendFamily(result, ref, eol);
     result = linkMember(result, ref, childSlot, relativeRef, eol);
     if (relativePartner !== undefined) {
-      const partner = personChoice(people, relativePartner, `@PROPOSAL${issueNumber}${relationship.toUpperCase()}PARTNER@`, relationship + "’s partner");
+      const partner = personChoice(people, relativePartner, `@PROPOSAL${proposalKey}${relationship.toUpperCase()}PARTNER@`, relationship + "’s partner");
       if (partner.ref === subject.id || (otherParent?.id && partner.ref === people[recordIndex(otherParent.id)]?.id)) {
         throw new Error(`Select a different person as the ${relationship}’s partner.`);
       }
@@ -396,26 +407,34 @@ function addRelationship(text, proposal, issueNumber, eol) {
   return result;
 }
 
-function applyProposal(text, proposal, issueNumber) {
+function applyFactChanges(text, changes) {
+  const { recordType, id } = changes[0];
+  if (!["person", "family"].includes(recordType) || recordIndex(id) < 0 || changes.some(change =>
+    change.recordType !== recordType || change.id !== id || typeof change.ref !== "string" ||
+    !change.values || typeof change.values !== "object" || Array.isArray(change.values))) {
+    throw new Error("Invalid detail proposal.");
+  }
+  const target = records(text, recordType === "family" ? "FAM" : "INDI")[recordIndex(id)];
+  if (!target) throw new Error("The proposed record no longer exists.");
+  const block = text.slice(target.start, target.end);
+  const expected = revision(block);
+  if (changes.some(change => change.expected !== expected)) {
+    throw new Error("This record changed. Ask for a fresh proposal from the current tree.");
+  }
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  return text.slice(0, target.start) + editFacts(block, changes, eol) + text.slice(target.end);
+}
+
+function applyChange(text, proposal, proposalKey, source = text) {
   const { kind, id, expected, values, note, family, role } = proposal;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  if (kind === "parents") return addParents(text, proposal, issueNumber, eol);
-  if (kind === "fact") {
-    const { recordType, ref } = proposal;
-    if (!["person", "family"].includes(recordType) || !/^[1-9]\d*$/.test(id) || typeof ref !== "string" ||
-        !values || typeof values !== "object" || Array.isArray(values)) throw new Error("Invalid detail proposal.");
-    const target = records(text, recordType === "family" ? "FAM" : "INDI")[Number(id) - 1];
-    if (!target) throw new Error("The proposed record no longer exists.");
-    const block = text.slice(target.start, target.end);
-    if (revision(block) !== expected) throw new Error("This record changed. Ask for a fresh proposal from the current tree.");
-    return text.slice(0, target.start) + editFact(block, ref, values, eol) + text.slice(target.end);
-  }
+  if (kind === "parents") return addParents(text, proposal, proposalKey, eol, source);
   if (!["add", "edit", "family", "relationship"].includes(kind)) throw new Error("Unknown proposal type.");
   const allowed = kind === "family" ? familyFields : personFields;
   if (!validFields(values, allowed) || !validNote(note)) {
     throw new Error("Proposal contains invalid fields.");
   }
-  if (kind === "relationship") return addRelationship(text, proposal, issueNumber, eol);
+  if (kind === "relationship") return addRelationship(text, proposal, proposalKey, eol, source);
   if (!Object.keys(values).length && !note.trim() && !family) throw new Error("Proposal is empty.");
   const get = (type, key) => records(text, type)[recordIndex(key)];
   let nextText = text;
@@ -424,16 +443,25 @@ function applyProposal(text, proposal, issueNumber) {
 
   if (kind === "add") {
     if (!values.name?.trim()) throw new Error("A new person needs a name.");
-    if (!Number.isSafeInteger(issueNumber) || issueNumber < 1) throw new Error("The proposal needs a GitHub issue number.");
-    personRef = "@PROPOSAL" + issueNumber + "@";
+    personRef = `@PROPOSAL${proposalKey}@`;
     if (records(text, "INDI").some(record => record.id === personRef)) throw new Error("This proposal was already merged.");
     const block = editFields(`0 ${personRef} INDI${eol}`, values, eol) + appendNote;
     nextText = appendRecord(text, block);
   } else {
-    const target = get(kind === "family" ? "FAM" : "INDI", id);
+    const type = kind === "family" ? "FAM" : "INDI";
+    const target = get(type, id);
     if (!target) throw new Error("The proposed record no longer exists.");
     const block = text.slice(target.start, target.end);
-    if (revision(block) !== expected) throw new Error("This record changed. Ask for a fresh proposal from the current tree.");
+    const original = source === text ? block : recordBlock(source, type, id);
+    if (!original || revision(original) !== expected) throw new Error("This record changed. Ask for a fresh proposal from the current tree.");
+    if (original !== block) {
+      const keys = Object.keys(values);
+      const before = getFields(original, keys);
+      const staged = getFields(block, keys);
+      if (keys.some(key => before[key] !== staged[key] && staged[key] !== values[key])) {
+        throw new Error("Two changes propose different values for the same field.");
+      }
+    }
     const updated = editFields(block, values, eol) + appendNote;
     nextText = text.slice(0, target.start) + updated + text.slice(target.end);
     if (kind === "edit") personRef = target.id;
@@ -442,7 +470,7 @@ function applyProposal(text, proposal, issueNumber) {
   if (family) {
     if (kind !== "add" || role !== "child") throw new Error("A new person can be linked as a child of an existing family.");
     const target = get("FAM", family.id);
-    if (!target || revision(text.slice(target.start, target.end)) !== family.expected) {
+    if (!target || !hasRevision(source, "FAM", family.id, family.expected)) {
       throw new Error("The selected family changed. Ask for a fresh proposal.");
     }
     const record = records(nextText, "INDI").at(-1);
@@ -453,12 +481,58 @@ function applyProposal(text, proposal, issueNumber) {
   return nextText;
 }
 
+function applyProposal(text, proposal, issueNumber) {
+  const { kind } = proposal;
+  if (["batch", "add", "parents", "relationship"].includes(kind) && (!Number.isSafeInteger(issueNumber) || issueNumber < 1)) {
+    throw new Error("The proposal needs a GitHub issue number.");
+  }
+  if (kind === "fact") return applyFactChanges(text, [proposal]);
+  if (kind !== "batch") return applyChange(text, proposal, issueNumber);
+
+  const { changes } = proposal;
+  if (!Array.isArray(changes) || changes.length < 2 || changes.length > 50) {
+    throw new Error("A batch must contain between 2 and 50 changes.");
+  }
+  const factChanges = new Map();
+  changes.forEach((change, index) => {
+    if (!change || typeof change !== "object" || Array.isArray(change) || change.kind === "batch") {
+      throw new Error(`Invalid change ${index + 1} in the proposal.`);
+    }
+    if (change.kind === "fact") {
+      const key = `${change.recordType}/${change.id}`;
+      if (!factChanges.has(key)) factChanges.set(key, { entries: [], numbers: [] });
+      const group = factChanges.get(key);
+      group.entries.push(change);
+      group.numbers.push(index + 1);
+    }
+  });
+
+  // Fact references use line positions in the published record, so edit them before other changes shift those lines.
+  let updated = text;
+  for (const { entries, numbers } of factChanges.values()) {
+    try {
+      updated = applyFactChanges(updated, entries);
+    } catch (error) {
+      throw new Error(`${numbers.length === 1 ? "Change" : "Changes"} ${numbers.join(", ")}: ${error.message}`);
+    }
+  }
+  changes.forEach((change, index) => {
+    if (change.kind === "fact") return;
+    try {
+      updated = applyChange(updated, change, `${issueNumber}_${index + 1}`, text);
+    } catch (error) {
+      throw new Error(`Change ${index + 1}: ${error.message}`);
+    }
+  });
+  return updated;
+}
+
 if (require.main === module) {
   const [gedcomPath, issuePath] = process.argv.slice(2);
   const issue = JSON.parse(readFileSync(issuePath, "utf8"));
   const body = issue.body?.replace(/\r\n/g, "\n");
   const payload = body?.includes(marker) && body.match(/^\x60{3}json\n([^]*?)\n\x60{3}[ \t]*$/m);
-  if (issue.state !== "open" || issue.pull_request || !payload || payload[1].length > 12000) {
+  if (issue.state !== "open" || issue.pull_request || !payload || payload[1].length > 40_000) {
     throw new Error("Choose an open issue submitted from the family tree proposal form.");
   }
   const original = readFileSync(gedcomPath, "utf8");

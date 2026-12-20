@@ -6,12 +6,12 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
   <script defer src="family-data.js"></script>
   <script defer src="tree-layout.js?v=3"></script>
   <script defer src="tree-circle.js?v=5"></script>
   <script defer src="tree-view.js?v=10"></script>
-  <script defer src="propose.js"></script>
+  <script defer src="propose.js?v=3"></script>
   <script defer src="app.js?v=6"></script>
 </head>
 <body>
@@ -19,6 +19,7 @@
     <div class="header-inner">
       <h1><a class="home-link" href="index.html">Rampur Kalan <span>Family Tree</span></a></h1>
       <div class="file-actions">
+        <button class="secondary" type="button" id="review-proposal" hidden></button>
         <a class="secondary" href="rampur-kalan-family-tree.ged" download>Download GEDCOM</a>
       </div>
     </div>
@@ -103,7 +104,7 @@
       <h2 id="proposal-title"></h2>
       <button type="button" id="close-proposal" class="record-action" aria-label="Close proposal">×</button>
     </div>
-    <p class="proposal-intro">Changes are reviewed before publication. Submitting opens a public GitHub issue.</p>
+    <p class="proposal-intro">Add this change to a draft. You can submit it with other changes in one public GitHub issue.</p>
     <form id="record-proposal">
       <label id="relative-choice" hidden>Person to link <select id="relative-person"></select></label>
       <div class="proposal-fields" id="proposal-fields"></div>
@@ -112,24 +113,12 @@
         <div>
           <label>Mother <select id="mother-person"></select></label>
           <label id="mother-name-choice">New mother's name <input id="mother-name" maxlength="160" placeholder="Asha /Singh/" aria-describedby="parents-name-hint"></label>
-          <fieldset class="parent-profile" id="mother-profile" hidden disabled>
-            <details><summary>Mother’s details</summary>
-              <div class="proposal-fields" id="mother-fields"></div>
-              <label>Mother’s notes <textarea id="mother-note" maxlength="1500" rows="3"></textarea></label>
-              <div id="mother-ancestry"></div>
-            </details>
-          </fieldset>
+          <fieldset class="parent-profile" id="mother-profile" hidden disabled></fieldset>
         </div>
         <div>
           <label>Father <select id="father-person"></select></label>
           <label id="father-name-choice">New father's name <input id="father-name" maxlength="160" placeholder="Amar /Singh/" aria-describedby="parents-name-hint"></label>
-          <fieldset class="parent-profile" id="father-profile" hidden disabled>
-            <details><summary>Father’s details</summary>
-              <div class="proposal-fields" id="father-fields"></div>
-              <label>Father’s notes <textarea id="father-note" maxlength="1500" rows="3"></textarea></label>
-              <div id="father-ancestry"></div>
-            </details>
-          </fieldset>
+          <fieldset class="parent-profile" id="father-profile" hidden disabled></fieldset>
         </div>
         <p class="muted proposal-wide" id="parents-name-hint">Put slashes around the surname, as in Asha /Singh/.</p>
       </div>
@@ -138,6 +127,7 @@
         <label><span id="other-parent-label">Other parent</span><select id="other-parent-person" aria-describedby="other-parent-hint"></select></label>
         <label id="other-parent-role-choice" hidden>Parent role <select id="other-parent-role"><option value="mother">Mother</option><option value="father">Father</option></select></label>
         <label id="other-parent-name-choice" hidden>Other parent’s name <input id="other-parent-name" maxlength="160" placeholder="Asha /Singh/"></label>
+        <fieldset class="parent-profile proposal-wide" id="other-parent-profile" hidden disabled></fieldset>
         <p class="muted proposal-wide" id="other-parent-hint" hidden>The other parent will also be linked to any children already in this family.</p>
       </div>
       <fieldset id="relationship-marriage" hidden>
@@ -145,6 +135,7 @@
         <div class="proposal-fields" id="child-partner-choice" hidden>
           <label><span id="relative-partner-label">Partner</span><select id="child-partner-person"></select></label>
           <label id="child-partner-name-choice" hidden>New partner’s name <input id="child-partner-name" maxlength="160" placeholder="Asha /Singh/"></label>
+          <fieldset class="parent-profile proposal-wide" id="child-partner-profile" hidden disabled></fieldset>
         </div>
         <div class="proposal-fields">
           <label>Marriage date <input id="marriage-date" maxlength="160" placeholder="7 JUN 1991"></label>
@@ -153,25 +144,44 @@
       </fieldset>
       <label id="note-choice">Note <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
       <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
-      <button class="proposal-action" type="submit">Prepare proposal</button>
+      <button class="proposal-action" type="submit">Add to proposal</button>
       <p id="proposal-status" role="status" hidden></p>
     </form>
-    <section id="proposal-ready" hidden>
-      <p id="proposal-instructions"></p>
-      <a class="proposal-action" id="proposal-issue" target="_blank" rel="noopener">Open GitHub issue</a>
-      <details id="proposal-copy"><summary>Issue text</summary>
-        <textarea id="proposal-body" rows="8" readonly aria-label="Issue text to copy"></textarea>
-      </details>
-    </section>
   </dialog>
+  <dialog id="proposal-review" class="proposal-page proposal-dialog panel" aria-labelledby="proposal-review-title">
+    <div class="record-heading">
+      <h2 id="proposal-review-title">Review proposal</h2>
+      <button type="button" id="close-proposal-review" class="record-action" aria-label="Close proposal review">×</button>
+    </div>
+    <ol id="proposal-changes"></ol>
+    <p id="proposal-instructions" role="status"></p>
+    <a class="proposal-action" id="proposal-issue" target="_blank" rel="noopener">Open GitHub issue</a>
+    <button type="button" id="clear-proposal" class="record-action">Clear draft</button>
+    <details id="proposal-copy"><summary>Issue text</summary>
+      <textarea id="proposal-body" rows="8" readonly aria-label="Issue text to copy"></textarea>
+    </details>
+  </dialog>
+  <template id="person-profile-template">
+    <details>
+      <summary></summary>
+      <div class="proposal-fields"></div>
+      <label>Note <textarea maxlength="1500" rows="3"></textarea></label>
+    </details>
+  </template>
   <template id="ancestry-template">
     <fieldset class="parent-profile">
       <details><summary>Parents</summary>
         <div class="proposal-fields">
-          <label>Mother <select data-person="mother"></select></label>
-          <label data-name-choice="mother" hidden>New mother’s name <input data-name="mother" maxlength="160" placeholder="Asha /Singh/"></label>
-          <label>Father <select data-person="father"></select></label>
-          <label data-name-choice="father" hidden>New father’s name <input data-name="father" maxlength="160" placeholder="Amar /Singh/"></label>
+          <div>
+            <label>Mother <select data-person="mother"></select></label>
+            <label data-name-choice="mother" hidden>New mother’s name <input data-name="mother" maxlength="160" placeholder="Asha /Singh/" disabled></label>
+            <fieldset class="parent-profile" data-profile="mother" hidden disabled></fieldset>
+          </div>
+          <div>
+            <label>Father <select data-person="father"></select></label>
+            <label data-name-choice="father" hidden>New father’s name <input data-name="father" maxlength="160" placeholder="Amar /Singh/" disabled></label>
+            <fieldset class="parent-profile" data-profile="father" hidden disabled></fieldset>
+          </div>
           <label class="proposal-wide" data-family-choice hidden>Parents’ family <select data-family></select></label>
         </div>
       </details>

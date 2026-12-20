@@ -38,7 +38,7 @@ h1 span { color: #e0c5a3; }
   color: var(--accent); background: var(--paper); font-size: .85rem; font-weight: 650;
 }
 .record-action:hover { background: var(--highlight); }
-#add-person, #close-proposal { font-size: 1.15rem; line-height: 1; min-width: 2rem; }
+#add-person, #close-proposal, #close-proposal-review { font-size: 1.15rem; line-height: 1; min-width: 2rem; }
 .proposal-page { width: min(100% - 1.6rem, 48rem); margin: 1.5rem auto 3rem; }
 .proposal-dialog { margin: auto; max-height: min(90vh, 48rem); overflow: auto; color: var(--ink); }
 .proposal-dialog::backdrop { background: #202a21aa; }
@@ -59,7 +59,9 @@ h1 span { color: #e0c5a3; }
 .proposal-page label small { color: var(--muted); font-weight: 400; }
 .proposal-page textarea { resize: vertical; }
 .proposal-action { display: inline-block; background: var(--accent); color: white; padding: .55rem .8rem; border: 0; border-radius: .38rem; font-weight: 600; text-decoration: none; }
-#proposal-ready { border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 1rem; }
+#proposal-changes { padding-inline-start: 1.6rem; }
+#proposal-changes li { padding-block: .3rem; overflow-wrap: anywhere; }
+#proposal-changes button, #clear-proposal { margin-inline-start: .5rem; }
 #proposal-status, #proposal-instructions, #proposal-copy { margin: .7rem 0; }
 .secondary { color: #fffaf0; background: transparent; }
 .secondary:hover { background: #3b5642; }
