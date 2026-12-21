@@ -2,7 +2,7 @@
 
 const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { parseGedcom } = require("../docs/gedcom.js");
+const { parseGedcom, displayName } = require("../docs/gedcom.js");
 const { editorData, personFields, familyFields } = require("./record-proposals.cjs");
 const { names: hindiNames, text: hindiText } = require("./hindi-translations.json");
 
@@ -15,13 +15,21 @@ hindiMonths.set("sept", "सितंबर");
 
 function hindiLine(line) {
   if (Object.hasOwn(hindiText, line)) return hindiText[line];
-  if (line.startsWith("Source · ")) return "स्रोत · " + hindiLine(line.slice("Source · ".length));
   const date = line.match(/^(?:(\d{1,2} +)?([a-z]{3,9}) +)?(\d{3,4})$/i);
   if (!date) return line;
   const [, day = "", month = "", year] = date;
   const monthHi = hindiMonths.get(month.toLowerCase());
   if (month && !monthHi) return line;
   return (day + (monthHi ? monthHi + " " : "") + year).replace(/\d/g, digit => "०१२३४५६७८९"[digit]);
+}
+
+function translate(value) {
+  return Object.hasOwn(hindiNames, value) ? hindiNames[value] : value.split("\n").map(hindiLine).join("\n");
+}
+
+function translationFor(value) {
+  const hindi = translate(value);
+  return hindi === value ? "" : hindi;
 }
 
 const source = process.argv[2];
@@ -32,7 +40,7 @@ if (!source) {
 
 const original = readFileSync(source);
 const text = original.toString("utf8");
-const { people, families } = parseGedcom(text);
+const { people, families } = parseGedcom(text, translate);
 const personEdits = editorData(text, "INDI", personFields, true);
 const familyEdits = editorData(text, "FAM", familyFields, true);
 const ids = new Map(people.map(({ id }, index) => [id, String(index + 1)]));
@@ -40,20 +48,38 @@ const ids = new Map(people.map(({ id }, index) => [id, String(index + 1)]));
 function publicFacts(facts, editors) {
   return facts.map(({ ref, ...fact }) => {
     const { label, value } = fact;
-    const labelHi = Object.hasOwn(hindiText, label) ? hindiText[label] : undefined;
-    const valueHi = Object.hasOwn(hindiNames, value) ? hindiNames[value] : value.split("\n").map(hindiLine).join("\n");
+    const labelHi = fact.labelHi ?? translationFor(label);
+    const valueHi = fact.valueHi ?? translationFor(value);
+    const fields = editors[ref]?.map(field => {
+      if (field.input === "sex" || label === "Email") return field;
+      const english = field.input === "name" ? displayName(field.value) : field.value;
+      return { ...field, valueHi: field.valueHi ?? translationFor(english) };
+    });
     return {
-      ...fact, labelHi, valueHi: valueHi !== value ? valueHi : undefined,
-      ...(editors[ref] && { editor: { ref, fields: editors[ref] } })
+      ...fact, labelHi: labelHi && labelHi !== label ? labelHi : undefined,
+      valueHi: valueHi && valueHi !== value ? valueHi : undefined,
+      ...(fields && { editor: { ref, fields } })
     };
   });
 }
 
+function localizeEditor(fields, keys, nameHi) {
+  const localized = { ...fields };
+  for (const key of keys) {
+    if (key === "sex" || key === "email") continue;
+    localized[key + "Hi"] = fields[key + "Hi"] ?? (key === "name" ? nameHi : translationFor(fields[key]));
+  }
+  return localized;
+}
+
 const publicTree = {
-  people: people.map(({ id, name, facts }, index) => {
+  people: people.map(({ id, name, nameHi, facts }, index) => {
     const { facts: editors, ...editor } = personEdits[index];
-    const nameHi = Object.hasOwn(hindiNames, name) ? hindiNames[name] : undefined;
-    return { id: ids.get(id), name, nameHi, facts: publicFacts(facts, editors), editor };
+    const hindi = nameHi ?? translationFor(name);
+    return {
+      id: ids.get(id), name, nameHi: hindi || undefined, facts: publicFacts(facts, editors),
+      editor: { ...editor, fields: localizeEditor(editor.fields, personFields, hindi) }
+    };
   }),
   families: families.map(({ parents, children, facts }, index) => {
     const { facts: editors, slots, ...editor } = familyEdits[index];
@@ -64,6 +90,7 @@ const publicTree = {
       facts: publicFacts(facts, editors),
       editor: {
         ...editor,
+        fields: localizeEditor(editor.fields, familyFields),
         slots: { HUSB: ids.get(slots.HUSB) || "", WIFE: ids.get(slots.WIFE) || "" }
       }
     };

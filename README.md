@@ -10,6 +10,8 @@ The site displays English and Hindi together. Search by name in either language.
 
 On the site, use **Edit** beside a fact to propose a correction to that entry, including marriage dates, places, and notes. Use **Edit details** or **+ Note** on a person's profile for general changes. In **Immediate family**, use the add buttons beside the relationship groups. Use **+ Child** on a family record to start with that family selected, or **+** beside **People** to add a standalone person.
 
+Use the English and Hindi fields to add or correct both versions in the same proposal. Existing translations are filled in when you edit. You can submit a Hindi correction on its own. New details need an English value, and Hindi is optional. Sex and email use shared fields.
+
 Choose **Add to proposal** after each edit or addition. Use **Review proposal** in the site header to check the draft, remove any unwanted changes, and open one GitHub issue. You can include up to 50 changes across people and families in one draft. The draft stays on the current page until you reload or clear it. For larger drafts, copy the issue text from the review window and paste it into GitHub. GitHub sign-in is required, and issues are public.
 
 Use **+ Both parents** to propose a mother and father together. For each parent, select someone from the tree or enter a new name. One approval links both parents as partners in the same family and links the selected person as their child. When proposing one parent at a time, wait for the first parent to appear on the site, then select their family when adding the second parent.
@@ -26,7 +28,7 @@ If several proposals are ready, merge each pull request before preparing the nex
 
 The published source of truth is `docs/rampur-kalan-family-tree.ged`. After an approved change, regenerate the site data from that file and commit both files together.
 
-Add Hindi spellings for new names and Hindi translations for new places, notes and labels to `scripts/hindi-translations.json` before rebuilding. Name keys use the displayed spelling without GEDCOM surname slashes. Fact text keys match each English display line. The build formats dates and keeps email addresses as written.
+Approved Hindi edits are stored with their corresponding GEDCOM fields using the `_HINDI` extension. For entries without a field-level Hindi version, the site uses the existing translations in `scripts/hindi-translations.json` and formats recognized dates automatically.
 
 ```sh
 node scripts/build-public.cjs docs/rampur-kalan-family-tree.ged

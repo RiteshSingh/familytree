@@ -2,7 +2,8 @@
 
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
-const { factEditors, editFacts } = require("./gedcom-facts.cjs");
+const { factEditors, editFacts, hindiLines, hindiField, baseField } = require("./gedcom-facts.cjs");
+const { parseGedcomRecords, hindiOf } = require("../docs/gedcom.js");
 
 const personTags = { name: "NAME", sex: "SEX", email: "EMAIL" };
 const eventTags = {
@@ -22,15 +23,18 @@ const oppositeSlot = slot => slot === "WIFE" ? "HUSB" : "WIFE";
 
 function validFields(values, allowed) {
   return values && typeof values === "object" && !Array.isArray(values) && Object.entries(values).every(([key, value]) =>
-    allowed.includes(key) && validField(value) && (key !== "sex" || ["", "F", "M", "U", "X"].includes(value)));
+    allowed.includes(baseField(key)) && validField(value) &&
+    (key !== "sex" || ["", "F", "M", "U", "X"].includes(value)) && key !== "sexHi" && key !== "emailHi");
 }
 
-function noteLines(note, eol) {
+function noteLines(note, eol, noteHi = "") {
+  if (noteHi.trim() && !note.trim()) throw new Error("Enter the English note alongside its Hindi translation.");
   if (!note.trim()) return "";
-  return note.trim().split(/\r\n|\n|\r/).flatMap((line, index) => {
+  const english = note.trim().split(/\r\n|\n|\r/).flatMap((line, index) => {
     const chunks = line.match(/[\s\S]{1,55}/gu) || [""];
     return chunks.map((chunk, part) => `${part ? "2 CONC" : index ? "2 CONT" : "1 NOTE"} ${chunk.replace(/@/g, "@@")}${eol}`);
   }).join("");
+  return english + (noteHi.trim() ? hindiLines(noteHi.trim(), 2, eol) : "");
 }
 
 function records(text, type) {
@@ -60,7 +64,15 @@ function findField(lines, level, tag, start = 1, end = lines.length) {
 
 function getFields(block, fields) {
   const lines = parts(block);
+  const root = fields.some(hindiField) ? parseGedcomRecords(block)[0] : undefined;
+  const child = (parent, tag) => parent?.children.find(node => node.tag === tag);
   return Object.fromEntries(fields.map(key => {
+    if (hindiField(key)) {
+      const base = baseField(key);
+      const event = eventTags[base];
+      const node = event ? child(child(root, event[0]), event[1]) : child(root, personTags[base]);
+      return [key, hindiOf(node)];
+    }
     const event = eventTags[key];
     if (!event) return [key, findField(lines, 1, personTags[key])?.value || ""];
     const group = findField(lines, 1, event[0]);
@@ -69,21 +81,33 @@ function getFields(block, fields) {
 }
 
 function editFields(block, values, eol) {
-  for (const [key, value] of Object.entries(values)) {
+  const ordered = Object.entries(values).sort(([a], [b]) => Number(hindiField(a)) - Number(hindiField(b)));
+  for (const [key, value] of ordered) {
     const lines = parts(block);
-    const event = eventTags[key];
+    const base = baseField(key);
+    const event = eventTags[base];
     const parent = event && findField(lines, 1, event[0]);
-    const tag = event ? event[1] : personTags[key];
+    const tag = event ? event[1] : personTags[base];
     const level = event ? 2 : 1;
     const existing = event
       ? parent && findField(lines, level, tag, parent.index + 1, parent.end)
       : findField(lines, level, tag);
+    const translation = existing && findField(lines, level + 1, "_HINDI", existing.index + 1, existing.end);
     const text = value ? `${level} ${tag} ${value}${eol}` : "";
-    if (existing) {
-      if (!value && existing.end > existing.index + 1) {
+    if (hindiField(key)) {
+      if (!existing?.value.trim()) {
+        if (value) throw new Error("Enter the English value alongside its Hindi translation.");
+        continue;
+      }
+      const start = translation?.index ?? existing.end;
+      lines.splice(start, translation ? translation.end - start : 0, { line: hindiLines(value, level + 1, eol) });
+    } else if (existing) {
+      const extraLines = existing.end - existing.index - 1 - (translation ? translation.end - translation.index : 0);
+      if (!value && extraLines > 0) {
         throw new Error(`Cannot clear ${key} while it has attached data. Review the GEDCOM record directly.`);
       }
       lines[existing.index].line = text;
+      if (!value && translation) lines.splice(translation.index, translation.end - translation.index);
       if (key === "name" && value) {
         const [given, surname] = value.split("/");
         for (const [subtag, name] of [["GIVN", given.trim()], ["SURN", (surname || "").trim()]]) {
@@ -115,9 +139,10 @@ function hasRevision(source, type, id, expected) {
 }
 
 function editorData(text, type, fields, includeFacts = false) {
+  const editable = includeFacts ? [...fields, ...fields.filter(key => key !== "email" && key !== "sex").map(key => key + "Hi")] : fields;
   return records(text, type).map(({ start, end }) => {
     const block = text.slice(start, end);
-    const editor = { fields: getFields(block, fields), revision: revision(block) };
+    const editor = { fields: getFields(block, editable), revision: revision(block) };
     if (type === "FAM") editor.slots = household(block);
     if (includeFacts) editor.facts = factEditors(block);
     return editor;
@@ -159,7 +184,7 @@ function linkMember(text, familyRef, slot, personRef, eol) {
 
 function personChoice(people, choice, newRef, role, sex) {
   if (typeof choice?.id === "string" && choice.name === undefined) {
-    if (choice.details !== undefined || choice.note !== undefined) {
+    if (choice.details !== undefined || choice.note !== undefined || choice.nameHi !== undefined || choice.noteHi !== undefined) {
       throw new Error("Existing people must be edited separately.");
     }
     const record = people[recordIndex(choice.id)];
@@ -169,17 +194,21 @@ function personChoice(people, choice, newRef, role, sex) {
   if (choice?.id !== undefined || !validField(choice?.name) || !choice.name.trim()) {
     throw new Error(`Enter a name for the new ${role}.`);
   }
-  const { details, note } = choice;
+  const { details, note, nameHi, noteHi } = choice;
   if ((details !== undefined && !validFields(details, personDetailFields)) ||
-      (note !== undefined && !validNote(note))) throw new Error(`Invalid details for the ${role}.`);
+      (nameHi !== undefined && !validField(nameHi)) ||
+      (note !== undefined && !validNote(note)) || (noteHi !== undefined && !validNote(noteHi))) {
+    throw new Error(`Invalid details for the ${role}.`);
+  }
   if (people.some(record => record.id === newRef)) throw new Error("This proposal was already merged.");
   const values = { name: choice.name.trim() };
+  if (nameHi !== undefined) values.nameHi = nameHi;
   if (sex) values.sex = sex;
-  return { ref: newRef, values: Object.assign(values, details), note };
+  return { ref: newRef, values: Object.assign(values, details), note, noteHi };
 }
 
-function linkPersonChoice(text, familyRef, slot, { ref, values, note = "" }, eol) {
-  if (values) text = appendRecord(text, editFields(`0 ${ref} INDI${eol}`, values, eol) + noteLines(note, eol));
+function linkPersonChoice(text, familyRef, slot, { ref, values, note = "", noteHi = "" }, eol) {
+  if (values) text = appendRecord(text, editFields(`0 ${ref} INDI${eol}`, values, eol) + noteLines(note, eol, noteHi));
   return linkMember(text, familyRef, slot, ref, eol);
 }
 
@@ -295,13 +324,13 @@ function linkPersonParents(text, choices, { source, people, proposalKey, prefix 
 }
 
 function addMarriage(text, familyRef, marriage, eol) {
-  if (!marriage || typeof marriage !== "object" || Array.isArray(marriage) || !Object.keys(marriage).length ||
-      Object.entries(marriage).some(([key, value]) => !familyFields.includes(key) || !validField(value) || !value.trim())) {
+  if (!validFields(marriage, familyFields) || !Object.keys(marriage).length ||
+      Object.values(marriage).some(value => !value.trim())) {
     throw new Error("Invalid marriage details.");
   }
   const family = records(text, "FAM").find(record => record.id === familyRef);
   const block = text.slice(family.start, family.end);
-  const recorded = getFields(block, familyFields);
+  const recorded = getFields(block, Object.keys(marriage));
   if (Object.entries(marriage).some(([key, value]) => recorded[key] && recorded[key] !== value)) {
     throw new Error("Use Edit on the family to change recorded marriage details.");
   }
@@ -327,7 +356,7 @@ function linkOtherParent(text, choice, people, proposalKey, familyRef, eol) {
 }
 
 function addRelationship(text, proposal, proposalKey, eol, source) {
-  const { id, expected, relationship, relativeId, family, values, note, otherParent, marriage } = proposal;
+  const { id, expected, relationship, relativeId, family, values, note, noteHi, otherParent, marriage } = proposal;
   if (!["mother", "father", "partner", "child", "sibling"].includes(relationship)) throw new Error("Unknown relationship.");
   if (relationship === "sibling" && !family) throw new Error("Choose the family that the siblings share.");
   const people = records(text, "INDI");
@@ -337,7 +366,7 @@ function addRelationship(text, proposal, proposalKey, eol, source) {
   }
   const relative = relativeId && people[recordIndex(relativeId)];
   if ((relativeId && !relative) || relative?.id === subject.id) throw new Error("Select a different person.");
-  if (relative && (Object.keys(values).length || note)) throw new Error("Existing people must be edited separately.");
+  if (relative && (Object.keys(values).length || note || noteHi)) throw new Error("Existing people must be edited separately.");
   const addingParent = relationship === "mother" || relationship === "father";
   const addingChildOrSibling = relationship === "child" || relationship === "sibling";
   const relativeParents = proposal.relativeParents === undefined ? proposal.partnerParents : proposal.relativeParents;
@@ -378,7 +407,7 @@ function addRelationship(text, proposal, proposalKey, eol, source) {
     if (alreadyLinked) throw new Error("This relationship is already recorded.");
   }
   const familyRef = target?.id || `@PROPOSALF${proposalKey}@`;
-  let result = relative ? text : applyChange(text, { kind: "add", values, note }, proposalKey);
+  let result = relative ? text : applyChange(text, { kind: "add", values, note, noteHi }, proposalKey);
   if (!target) {
     result = appendFamily(result, familyRef, eol);
     result = linkMember(result, familyRef, subjectSlot, subject.id, eol);
@@ -426,12 +455,12 @@ function applyFactChanges(text, changes) {
 }
 
 function applyChange(text, proposal, proposalKey, source = text) {
-  const { kind, id, expected, values, note, family, role } = proposal;
+  const { kind, id, expected, values, note, noteHi = "", family, role } = proposal;
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   if (kind === "parents") return addParents(text, proposal, proposalKey, eol, source);
   if (!["add", "edit", "family", "relationship"].includes(kind)) throw new Error("Unknown proposal type.");
   const allowed = kind === "family" ? familyFields : personFields;
-  if (!validFields(values, allowed) || !validNote(note)) {
+  if (!validFields(values, allowed) || !validNote(note) || !validNote(noteHi)) {
     throw new Error("Proposal contains invalid fields.");
   }
   if (kind === "relationship") return addRelationship(text, proposal, proposalKey, eol, source);
@@ -439,7 +468,7 @@ function applyChange(text, proposal, proposalKey, source = text) {
   const get = (type, key) => records(text, type)[recordIndex(key)];
   let nextText = text;
   let personRef;
-  const appendNote = noteLines(note, eol);
+  const appendNote = noteLines(note, eol, noteHi);
 
   if (kind === "add") {
     if (!values.name?.trim()) throw new Error("A new person needs a name.");

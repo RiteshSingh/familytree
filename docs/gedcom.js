@@ -38,9 +38,18 @@ function valueOf(node) {
   return value;
 }
 
-function parseGedcom(text) {
+function hindiOf(node) {
+  const translation = node?.children.find(entry => entry.tag === "_HINDI");
+  return translation && valueOf(translation).replace(/@@/g, "@");
+}
+
+function displayName(value) {
+  return value.replace(/\//g, " ").replace(/\s+/g, " ").trim();
+}
+
+function parseGedcom(text, translate) {
   const roots = parseGedcomRecords(text);
-  const child = (node, tag) => node.children.find(entry => entry.tag === tag);
+  const child = (node, tag) => node?.children.find(entry => entry.tag === tag);
   const field = (node, tag) => valueOf(child(node, tag)).trim();
   const notes = new Map(roots.filter(node => node.tag === "NOTE").map(node => [node.id, valueOf(node)]));
   const sources = new Map(roots.filter(node => node.tag === "SOUR").map(node => [
@@ -54,14 +63,25 @@ function parseGedcom(text) {
       (entry.tag === "SEX" ? sexLabels[rawValue] || rawValue : rawValue === "Y" ? "" : rawValue);
     const displayDescription = entry.tag === "NOTE" ? description.replace(/@@/g, "@") : description;
     const attached = entry.children.filter(item => item.tag === "NOTE" || item.tag === "SOUR")
-      .map(item => {
-        const detail = fact(item).value;
-        return item.tag === "SOUR" ? "Source · " + detail : detail;
-      });
+      .map(item => ({ ...fact(item), source: item.tag === "SOUR" }));
+    const date = child(entry, "DATE");
+    const place = child(entry, "PLAC");
+    const type = child(entry, "TYPE");
+    const label = valueOf(type).trim() || detailLabels.get(entry.tag);
+    const descriptionParts = [valueOf(date).trim(), valueOf(place).trim(), displayDescription];
+    const value = [...descriptionParts, ...attached.map(item => item.source ? "Source · " + item.value : item.value)]
+      .filter(Boolean).join("\n") || "Recorded";
+    if (!translate) return { label, value };
+    const translatedParts = [date, place, entry].map((node, index) => {
+      const english = descriptionParts[index];
+      const hindi = hindiOf(node) ?? (entry.tag === "EMAIL" ? english : translate(english));
+      return hindi || english;
+    });
+    const valueHi = [...translatedParts, ...attached.map(item => item.source
+      ? "स्रोत · " + (item.valueHi || item.value) : item.valueHi || item.value)]
+      .filter(Boolean).join("\n") || translate("Recorded");
     return {
-      label: field(entry, "TYPE") || detailLabels.get(entry.tag),
-      value: [field(entry, "DATE"), field(entry, "PLAC"), displayDescription, ...attached]
-        .filter(Boolean).join("\n") || "Recorded"
+      label, value, labelHi: hindiOf(type) ?? translate(label), valueHi
     };
   }
 
@@ -74,23 +94,24 @@ function parseGedcom(text) {
     if (!root.id) continue;
     if (root.tag === "INDI") {
       const nameRecord = child(root, "NAME");
-      const name = valueOf(nameRecord).replace(/\//g, " ").replace(/\s+/g, " ").trim() ||
+      const name = displayName(valueOf(nameRecord)) ||
         (nameRecord && ["GIVN", "SURN", "NSFX"].map(tag => field(nameRecord, tag)).filter(Boolean).join(" ")) ||
         "";
       const facts = factsFor(root);
       for (const entry of root.children.filter(entry => entry.tag === "NAME")) {
         if (entry !== nameRecord) facts.push({
           label: "Alternate name",
-          value: valueOf(entry).replace(/\//g, " ").replace(/\s+/g, " ").trim(),
+          value: displayName(valueOf(entry)),
+          valueHi: hindiOf(entry),
           ref: String(entry.line - root.line)
         });
         const suffix = child(entry, "NSFX");
         const suffixText = valueOf(suffix).trim();
         if (suffixText && !name.endsWith(suffixText)) {
-          facts.push({ label: "Name suffix", value: suffixText, ref: String(suffix.line - root.line) });
+          facts.push({ label: "Name suffix", value: suffixText, valueHi: hindiOf(suffix), ref: String(suffix.line - root.line) });
         }
       }
-      people.push({ id: root.id, name, facts });
+      people.push({ id: root.id, name, nameHi: hindiOf(nameRecord), facts });
     }
     if (root.tag === "FAM") {
       const links = tags => [...new Set(root.children.filter(entry => tags.includes(entry.tag))
@@ -102,4 +123,4 @@ function parseGedcom(text) {
   return { people, families };
 }
 
-if (typeof module !== "undefined") module.exports = { parseGedcom, parseGedcomRecords, valueOf, eventLabels };
+if (typeof module !== "undefined") module.exports = { parseGedcom, parseGedcomRecords, valueOf, hindiOf, displayName, eventLabels };

@@ -7,12 +7,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree | रामपुर कलां का वंशवृक्ष</title>
   <link rel="stylesheet" href="style.css?v=10">
-  <script defer src="family-data.js?v=2"></script>
+  <script defer src="family-data.js?v=3"></script>
   <script defer src="bilingual.js"></script>
   <script defer src="tree-layout.js?v=3"></script>
   <script defer src="tree-circle.js?v=5"></script>
   <script defer src="tree-view.js?v=11"></script>
-  <script defer src="propose.js?v=4"></script>
+  <script defer src="propose.js?v=5"></script>
   <script defer src="app.js?v=7"></script>
 </head>
 <body>
@@ -139,11 +139,16 @@
           <fieldset class="parent-profile proposal-wide" id="child-partner-profile" hidden disabled></fieldset>
         </div>
         <div class="proposal-fields">
-          <label>Marriage date <input id="marriage-date" maxlength="160" placeholder="7 JUN 1991"></label>
-          <label>Marriage place <input id="marriage-place" maxlength="160"></label>
+          <label>Marriage date (English) <input id="marriage-date" maxlength="160" placeholder="7 JUN 1991"></label>
+          <label>Marriage date (Hindi) <input id="marriage-date-hi" lang="hi" maxlength="160" placeholder="७ जून १९९१"></label>
+          <label>Marriage place (English) <input id="marriage-place" maxlength="160"></label>
+          <label>Marriage place (Hindi) <input id="marriage-place-hi" lang="hi" maxlength="160"></label>
         </div>
       </fieldset>
-      <label id="note-choice">Note <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
+      <div id="note-choice">
+        <label>Note (English) <textarea id="proposal-note" maxlength="1500" rows="3"></textarea></label>
+        <label>Note (Hindi) <textarea id="proposal-note-hi" lang="hi" maxlength="1500" rows="3"></textarea></label>
+      </div>
       <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
       <button class="proposal-action" type="submit">Add to proposal</button>
       <p id="proposal-status" role="status" hidden></p>
@@ -166,7 +171,8 @@
     <details>
       <summary></summary>
       <div class="proposal-fields"></div>
-      <label>Note <textarea maxlength="1500" rows="3"></textarea></label>
+      <label>Note (English) <textarea data-note maxlength="1500" rows="3"></textarea></label>
+      <label>Note (Hindi) <textarea data-note-hi lang="hi" maxlength="1500" rows="3"></textarea></label>
     </details>
   </template>
   <template id="ancestry-template">

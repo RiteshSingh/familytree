@@ -23,7 +23,10 @@ const recordProposalDialog = (() => {
   const parentInputs = ["mother", "father"].map(role => ({ role, ...personInputs(role) }));
   const otherParent = personInputs("other-parent");
   const childPartner = personInputs("child-partner");
-  const marriageInputs = { marriageDate: byId("marriage-date"), marriagePlace: byId("marriage-place") };
+  const marriageInputs = {
+    marriageDate: byId("marriage-date"), marriageDateHi: byId("marriage-date-hi"),
+    marriagePlace: byId("marriage-place"), marriagePlaceHi: byId("marriage-place-hi")
+  };
   const familyHint = byId("family-choice-hint");
   const status = byId("proposal-status");
   const review = byId("proposal-review");
@@ -37,6 +40,8 @@ const recordProposalDialog = (() => {
   };
   const familyFields = { marriageDate: "Marriage date", marriagePlace: "Marriage place" };
   const parentSex = { mother: "F", father: "M" };
+  const hindiKey = key => key.endsWith("Hi");
+  const sharedField = key => key === "sex" || key === "email";
   const englishName = id => people.get(id)?.name || "Unnamed person " + id;
   const hindiName = id => people.get(id)?.nameHi ||
     (people.get(id)?.name ? "" : "अनाम व्यक्ति " + hindiNumber.format(id));
@@ -64,10 +69,21 @@ const recordProposalDialog = (() => {
     for (const id of sorted) option(select, id, nameOf(id) + " · " + id);
   }
 
-  function showNewPerson({ name, nameChoice, profile }, visible, required = true) {
+  function showNewPerson(choice, visible, required = true) {
+    const { name, nameChoice, profile } = choice;
+    if (!choice.nameHi) {
+      const label = document.createElement("label");
+      label.textContent = "Name (Hindi)";
+      choice.nameHi = document.createElement("input");
+      choice.nameHi.lang = "hi";
+      choice.nameHi.maxLength = 160;
+      label.append(choice.nameHi);
+      nameChoice.after(label);
+    }
     nameChoice.hidden = !visible;
     name.disabled = !visible;
     name.required = visible && required;
+    choice.nameHi.parentElement.hidden = choice.nameHi.disabled = !visible;
     if (profile) profile.section.hidden = profile.section.disabled = !visible;
   }
 
@@ -76,29 +92,35 @@ const recordProposalDialog = (() => {
     details.querySelector("summary").textContent = title;
     const fields = details.querySelector(".proposal-fields");
     const definitions = Object.entries(personFields).filter(([key]) => key !== "name").map(([key, label]) => ({
-      key, label, input: key === "sex" ? "sex" : "text", value: key === "sex" && defaultSex !== "role" ? defaultSex : ""
+      key, label, input: key === "sex" ? "sex" : "text", value: key === "sex" && defaultSex !== "role" ? defaultSex : "",
+      valueHi: sharedField(key) ? undefined : ""
     }));
-    renderInputs(fields, definitions, false, false);
+    renderInputs(fields, pairedFields(definitions), false, false);
     if (defaultSex === "role") {
       const sex = fields.querySelector('[data-key="sex"]');
       sex.prepend(new Option("Use parent role", "role"));
       sex.value = defaultSex;
     }
     section.replaceChildren(details);
-    return { section, details, fields, note: details.querySelector("textarea"), defaultSex };
+    return { section, details, fields, note: details.querySelector("[data-note]"),
+      noteHi: details.querySelector("[data-note-hi]"), defaultSex };
   }
 
-  function readPerson({ person, name, nameChoice, profile, ancestry }) {
+  function readPerson({ person, name, nameHi, nameChoice, profile, ancestry }) {
     if (nameChoice.hidden) return person.value ? { id: person.value } : undefined;
     const trimmedName = name.value.trim();
     if (!trimmedName) throw new Error("Enter a name for each new person.");
     const choice = { name: trimmedName };
+    if (nameHi.value.trim()) choice.nameHi = nameHi.value.trim();
     const details = Object.fromEntries([...profile.fields.querySelectorAll("[data-key]")]
       .map(field => [field.dataset.key, field.value.trim()])
       .filter(([key, value]) => key === "sex" ? value !== profile.defaultSex : value));
     const note = profile.note.value.trim();
+    const noteHi = profile.noteHi.value.trim();
+    requireEnglish({ ...details, note, noteHi });
     if (Object.keys(details).length) choice.details = details;
     if (note) choice.note = note;
+    if (noteHi) choice.noteHi = noteHi;
     if (ancestry) choice.parents = ancestry.read();
     return choice;
   }
@@ -161,7 +183,7 @@ const recordProposalDialog = (() => {
     for (const [key, input] of Object.entries(marriageInputs)) {
       const recorded = family?.editor.fields[key];
       input.disabled = Boolean(recorded);
-      input.placeholder = recorded || (key === "marriageDate" ? "7 JUN 1991" : "");
+      input.placeholder = recorded || (key === "marriageDate" ? "7 JUN 1991" : key === "marriageDateHi" ? "७ जून १९९१" : "");
     }
   }
 
@@ -206,14 +228,30 @@ const recordProposalDialog = (() => {
 
   function selectedFields() {
     const { kind, record, fact } = selection;
-    if (kind === "fact") return fact.editor.fields;
+    if (kind === "fact") return pairedFields(fact.editor.fields);
     const labels = kind === "family" ? familyFields : kind === "note" || kind === "parents" || (kind === "relationship" && relatives.value)
       ? {} : personFields;
-    return Object.entries(labels).map(([key, label]) => ({
+    const stored = kind === "add" || kind === "relationship" ? {} : record?.editor.fields || {};
+    return pairedFields(Object.entries(labels).map(([key, label]) => ({
       key, label,
       input: key === "name" || key === "sex" ? key : "text",
-      value: kind === "relationship" ? "" : record?.editor.fields[key] || ""
-    }));
+      value: stored[key] || "",
+      valueHi: sharedField(key) ? undefined : stored[key + "Hi"] || ""
+    })));
+  }
+
+  function pairedFields(definitions) {
+    return definitions.flatMap(field => field.valueHi === undefined ? [field] : [
+      { ...field, label: field.label + " (English)" },
+      { ...field, key: field.key + "Hi", label: field.label + " (Hindi)",
+        input: field.input === "note" ? "note" : "text", value: field.valueHi }
+    ]);
+  }
+
+  function requireEnglish(values) {
+    if (Object.entries(values).some(([key, value]) => hindiKey(key) && value && !values[key.slice(0, -2)])) {
+      throw new Error("Enter the English value alongside its Hindi translation.");
+    }
   }
 
   function renderFields() {
@@ -231,6 +269,7 @@ const recordProposalDialog = (() => {
       wrapper.textContent = label;
       const input = document.createElement(type === "sex" ? "select" : type === "note" ? "textarea" : "input");
       input.dataset.key = key;
+      if (hindiKey(key)) input.lang = "hi";
       if (mainFields) input.name = key;
       if (type === "sex") {
         const choices = [["", "Not recorded"], ["F", "Female"], ["M", "Male"], ["U", "Unknown"], ["X", "Intersex"]];
@@ -259,7 +298,7 @@ const recordProposalDialog = (() => {
 
   function open({ kind, id, relationship, familyId, recordType, ref }) {
     const forFamily = kind === "family" || recordType === "family";
-    const record = forFamily ? families.get(id) : people.get(id);
+    const record = kind === "add" ? undefined : forFamily ? families.get(id) : people.get(id);
     if (kind !== "add" && !record) return;
     const fact = kind === "fact" ? record.facts.find(item => item.editor?.ref === ref) : null;
     if (kind === "fact" && !fact) return;
@@ -358,25 +397,27 @@ const recordProposalDialog = (() => {
     event.preventDefault();
     const { kind, record, relationship, recordType, fact } = selection;
     const originals = new Map(selectedFields().map(({ key, value }) => [key, value.trim()]));
-    const values = Object.fromEntries([...new FormData(form)]
-      .map(([key, value]) => [key, value.trim()])
-      .filter(([key, value]) => value !== originals.get(key)));
+    const current = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    const values = Object.fromEntries(Object.entries(current).filter(([key, value]) =>
+      value !== originals.get(key) || (hindiKey(key) && value && current[key.slice(0, -2)] !== originals.get(key.slice(0, -2)))));
     const note = byId("note-choice").hidden ? "" : byId("proposal-note").value.trim();
+    const noteHi = byId("note-choice").hidden ? "" : byId("proposal-note-hi").value.trim();
     const family = families.get(parents.value);
     const missingName = (kind === "add" || (kind === "relationship" && !relatives.value)) && !values.name;
-    const emptyEdit = ["edit", "family", "note", "fact"].includes(kind) && !Object.keys(values).length && !note;
+    const emptyEdit = ["edit", "family", "note", "fact"].includes(kind) && !Object.keys(values).length && !note && !noteHi;
     if (missingName || emptyEdit) {
       status.textContent = missingName ? "Enter the new person’s name." : "Change a field or add a note first.";
       status.hidden = false;
       return;
     }
     const proposal = { kind: kind === "note" ? "edit" : kind };
-    if (kind !== "parents") Object.assign(proposal, { values, note });
+    if (kind !== "parents") Object.assign(proposal, { values, note, ...(noteHi && { noteHi }) });
     if (record) Object.assign(proposal, { id: record.id, expected: record.editor.revision });
     if (kind === "fact") Object.assign(proposal, { recordType, ref: fact.editor.ref });
     if (family) proposal.family = familySelection(family);
     if (kind === "add" && family) proposal.role = "child";
     try {
+      requireEnglish({ ...current, note, noteHi });
       if (kind === "parents") {
         const [mother, father] = parentInputs.map(readPerson);
         if (mother.id && mother.id === father.id) throw new Error("Select a different person for each parent.");
@@ -387,6 +428,8 @@ const recordProposalDialog = (() => {
       }
       if (kind === "relationship") collectRelationship(proposal, family);
       if (!byId("relationship-marriage").hidden) {
+        requireEnglish(Object.fromEntries(Object.entries(marriageInputs)
+          .map(([key, input]) => [key, input.disabled ? input.placeholder : input.value.trim()])));
         const marriage = Object.fromEntries(Object.entries(marriageInputs)
           .map(([key, input]) => [key, input.disabled ? "" : input.value.trim()]).filter(([, value]) => value));
         if (Object.keys(marriage).length) proposal.marriage = marriage;
@@ -398,10 +441,11 @@ const recordProposalDialog = (() => {
     }
     const context = byId("proposal-context").value.trim();
     let title = byId("proposal-title").textContent;
-    if (kind === "add") title = "Add " + values.name.replaceAll("/", "");
-    if (kind === "relationship") title += " · " + (proposal.relativeId ? nameOf(proposal.relativeId) : values.name.replaceAll("/", ""));
+    if (kind === "add") title = "Add " + bilingualText(values.name.replaceAll("/", ""), values.nameHi);
+    if (kind === "relationship") title += " · " + (proposal.relativeId ? nameOf(proposal.relativeId) :
+      bilingualText(values.name.replaceAll("/", ""), values.nameHi));
     const changedFields = selectedFields().filter(({ key }) => Object.hasOwn(values, key)).map(({ label }) => label);
-    if (kind === "edit" && note) changedFields.push("Note");
+    if (kind === "edit" && note) changedFields.push(noteHi ? "Note (English and Hindi)" : "Note (English)");
     let detail = "";
     if (["edit", "family", "fact"].includes(kind)) detail = changedFields.join(", ");
     if (kind === "note") detail = note.split(/\r?\n/, 1)[0].slice(0, 80);
