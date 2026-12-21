@@ -60,6 +60,24 @@ test("a child added to a selected family appears beside its siblings", () => {
   assert.equal(ranks.get("@PROPOSAL3@"), ranks.get("@PARENT@") + 1);
 });
 
+test("a new sibling inherits the generation of a relative linked through marriage", () => {
+  const { revision } = editorData(gedcom, "INDI", personFields)[2];
+  const withPartner = applyProposal(gedcom, {
+    kind: "relationship", id: "3", expected: revision, relationship: "partner",
+    values: { name: "Partner" }, note: "", relativeParents: { father: { name: "Partner's father" } }
+  }, 4);
+  const { revision: partnerRevision } = editorData(withPartner, "INDI", personFields)[3];
+  const { revision: familyRevision } = editorData(withPartner, "FAM", familyFields)[3];
+  const withSibling = applyProposal(withPartner, {
+    kind: "relationship", id: "4", expected: partnerRevision, relationship: "sibling",
+    values: { name: "Partner's sibling" }, note: "", family: { id: "4", expected: familyRevision }
+  }, 5);
+
+  const ranks = ranksFor(withSibling);
+  assert.equal(ranks.get("@PROPOSAL5@"), ranks.get("@PROPOSAL4@"));
+  assert.equal(ranks.get("@PROPOSAL4FATHER@"), ranks.get("@PROPOSAL4@") - 1);
+});
+
 test("aligning partners preserves the order of every parent and child", () => {
   const families = [
     { parents: ["a"], children: ["b"] },

@@ -60,9 +60,9 @@ function groupGenerations(nodes, families) {
     return false;
   }
 
-  // Partners can anchor each other's branch even when they have no recorded children.
-  for (const { parents, children } of families) {
-    const [first, ...others] = parents.length ? parents : children;
+  // Partners can anchor a branch through marriage. Siblings share that generation.
+  const peers = [...families.map(family => family.parents), ...families.map(family => family.children)];
+  for (const [first, ...others] of peers) {
     const group = groups.get(first);
     for (const other of others) {
       const partner = groups.get(other);
