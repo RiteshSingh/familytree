@@ -38,6 +38,99 @@ function focusFamilyBranch(people, id) {
   return { people: branch, families: [...families], ancestors, descendants, partners };
 }
 
+function groupGenerations(nodes, families) {
+  const groups = new Map([...nodes.values()].map(person => [person, {
+    members: [person], rank: 0, incoming: new Set(), outgoing: new Set()
+  }]));
+  for (const person of nodes.values()) {
+    const group = groups.get(person);
+    for (const child of person.outgoing) {
+      const childGroup = groups.get(child);
+      group.outgoing.add(childGroup);
+      childGroup.incoming.add(group);
+    }
+  }
+
+  function reaches(start, target) {
+    const visited = new Set([start]);
+    for (const group of visited) {
+      if (group === target) return true;
+      for (const child of group.outgoing) visited.add(child);
+    }
+    return false;
+  }
+
+  // Partners can anchor each other's branch even when they have no recorded children.
+  for (const { parents, children } of families) {
+    const [first, ...others] = parents.length ? parents : children;
+    const group = groups.get(first);
+    for (const other of others) {
+      const partner = groups.get(other);
+      // Keep ancestor and descendant groups on different rows.
+      if (reaches(group, partner) || reaches(partner, group)) continue;
+      for (const parent of partner.incoming) {
+        parent.outgoing.delete(partner);
+        parent.outgoing.add(group);
+        group.incoming.add(parent);
+      }
+      for (const child of partner.outgoing) {
+        child.incoming.delete(partner);
+        child.incoming.add(group);
+        group.outgoing.add(child);
+      }
+      for (const member of partner.members) {
+        group.members.push(member);
+        groups.set(member, group);
+      }
+    }
+  }
+  return new Set(groups.values());
+}
+
+function assignGenerations(groups) {
+  const remaining = new Map([...groups].map(group => [group, group.incoming.size]));
+  const ordered = [...groups].filter(group => !group.incoming.size);
+  for (const group of ordered) {
+    for (const child of group.outgoing) {
+      child.rank = Math.max(child.rank, group.rank + 1);
+      const count = remaining.get(child) - 1;
+      remaining.set(child, count);
+      if (!count) ordered.push(child);
+    }
+  }
+
+  // Move branches with missing ancestors down to just above their earliest child.
+  for (const group of ordered.reverse()) {
+    const children = [...group.outgoing];
+    if (children.length && children.every(child => remaining.get(child) === 0)) {
+      group.rank = Math.min(...children.map(child => child.rank)) - 1;
+    }
+  }
+
+  const branches = [];
+  for (const first of groups) {
+    const branch = new Set([first]);
+    let depth = 0;
+    let size = 0;
+    for (const group of branch) {
+      groups.delete(group);
+      depth = Math.max(depth, group.rank);
+      size += group.members.length;
+      for (const parent of group.incoming) branch.add(parent);
+      for (const child of group.outgoing) branch.add(child);
+    }
+    branches.push({ branch, depth, size });
+  }
+  branches.sort((a, b) => b.depth - a.depth || b.size - a.size);
+  for (const [index, { branch }] of branches.entries()) {
+    // Records without a connection to the main tree go below it.
+    const offset = index ? branches[0].depth + 2 : 0;
+    for (const group of branch) {
+      for (const person of group.members) person.rank = group.rank + offset;
+    }
+  }
+}
+
 function layoutFamilyTree(people, families) {
   const nodes = new Map([...people.keys()].map(id => [id, {
     id, rank: 0, order: 0, incoming: new Set(), outgoing: new Set(), neighbors: new Set()
@@ -63,32 +156,7 @@ function layoutFamilyTree(people, families) {
     }
   }
 
-  const remaining = new Map([...nodes.values()].map(person => [person, person.incoming.size]));
-  const ordered = [...nodes.values()].filter(person => !person.incoming.size);
-  for (const person of ordered) {
-    for (const child of person.outgoing) {
-      child.rank = Math.max(child.rank, person.rank + 1);
-      const count = remaining.get(child) - 1;
-      remaining.set(child, count);
-      if (!count) ordered.push(child);
-    }
-  }
-
-  // Bring co-parents up to the generation immediately above their earliest child.
-  // This also aligns a parent whose own ancestors are absent from the export.
-  for (const person of ordered.reverse()) {
-    const children = [...person.outgoing];
-    if (children.length && children.every(child => remaining.get(child) === 0)) {
-      person.rank = Math.min(...children.map(child => child.rank)) - 1;
-    }
-  }
-  for (const { parents, children } of rows) {
-    if (children.length) continue;
-    const rank = Math.max(0, ...parents.map(person => person.rank));
-    for (const parent of parents) {
-      if (!parent.incoming.size && !parent.outgoing.size) parent.rank = rank;
-    }
-  }
+  assignGenerations(groupGenerations(nodes, rows));
 
   const layers = [];
   for (const person of nodes.values()) {

@@ -8,7 +8,7 @@ The site displays English and Hindi together. Search by name in either language.
 
 ## Propose and review changes
 
-On the site, use **Edit** beside a fact to propose a correction to that entry, including marriage dates, places, and notes. Use **Edit details** or **+ Note** on a person's profile for general changes. In **Immediate family**, use the add buttons beside the relationship groups. Use **+ Child** on a family record to start with that family selected, or **+** beside **People** to add a standalone person.
+On the site, use **Edit** beside a fact to propose a correction to that entry, including marriage dates, places, and notes. Use **Edit details** or **+ Note** on a person's profile for general changes. In **Immediate family**, use the add buttons beside the relationship groups. Use **+ Child** on a family record to start with that family selected, or **+** beside **People** to choose a family for a new child or explicitly add someone without a family link.
 
 Use the English and Hindi fields to add or correct both versions in the same proposal. Existing translations are filled in when you edit. You can submit a Hindi correction on its own. New details need an English value, and Hindi is optional. Sex and email use shared fields.
 

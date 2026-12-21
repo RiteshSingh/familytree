@@ -321,6 +321,7 @@ const recordProposalDialog = (() => {
     form.reset();
     status.hidden = true;
     parents.replaceChildren();
+    parents.required = kind === "add";
     relatives.replaceChildren();
     byId("relative-ancestry").replaceChildren();
     familyHint.hidden = true;
@@ -379,9 +380,12 @@ const recordProposalDialog = (() => {
       byId("proposal-title").textContent = "Add " + relationship + " for " + nameOf(id);
       renderRelationshipDetails();
     } else if (kind === "add") {
-      option(parents, "", "No family selected");
+      option(parents, "", "Choose a family or add without one");
+      option(parents, "standalone", "Add without a family link");
       const sorted = [...families.values()].sort((a, b) => familyName(a).localeCompare(familyName(b)));
       for (const family of sorted) option(parents, family.id, familyName(family) + " · " + family.id);
+      familyHint.textContent = "Selecting a family adds this person as its child. To add a partner, parent, or sibling, start from their relative’s profile.";
+      familyHint.hidden = false;
       byId("proposal-title").textContent = "Add a person";
     } else if (kind === "fact") {
       byId("proposal-title").textContent = "Edit " + bilingualText(fact.label, fact.labelHi) + " · " +
@@ -456,7 +460,10 @@ const recordProposalDialog = (() => {
     }
     const context = byId("proposal-context").value.trim();
     let title = byId("proposal-title").textContent;
-    if (kind === "add") title = "Add " + bilingualText(values.name.replaceAll("/", ""), values.nameHi);
+    if (kind === "add") {
+      const name = bilingualText(values.name.replaceAll("/", ""), values.nameHi);
+      title = family ? `Add ${name} as a child in ${familyName(family)}` : `Add ${name} without a family link`;
+    }
     if (kind === "relationship") title += " · " + (proposal.relativeId ? nameOf(proposal.relativeId) :
       bilingualText(values.name.replaceAll("/", ""), values.nameHi));
     const changedFields = selectedFields().filter(({ key }) => Object.hasOwn(values, key)).map(({ label }) => label);
