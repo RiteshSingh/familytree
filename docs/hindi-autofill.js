@@ -72,8 +72,8 @@ function createHindiAutofill(form, data) {
     return form.contains(input) && !input.matches(":disabled") && !input.closest("[hidden]");
   }
 
-  function currentText({ english, kind }) {
-    return sourceText(english.disabled ? english.placeholder : english.value, kind);
+  function currentEnglish({ english }) {
+    return (english.disabled ? english.placeholder : english.value).trim();
   }
 
   function reset(message = "") {
@@ -86,17 +86,26 @@ function createHindiAutofill(form, data) {
 
   button.addEventListener("click", async () => {
     if (active) return reset("Hindi auto-fill canceled.");
-    const entries = [...form.elements].filter(input => pairs.has(input) && eligible(input) && !input.value.trim())
-      .map(hindi => ({ hindi, ...pairs.get(hindi) })).map(entry => ({ ...entry, text: currentText(entry) }))
-      .filter(({ text }) => text);
-    if (!entries.length) return reset("Enter English alongside an empty Hindi field to get a suggestion.");
+    const entries = [...form.elements].filter(input => pairs.has(input) && eligible(input))
+      .map(hindi => {
+        const pair = pairs.get(hindi);
+        const englishValue = currentEnglish(pair);
+        return { ...pair, hindi, englishValue, hindiValue: hindi.value, text: sourceText(englishValue, pair.kind) };
+      })
+      .filter(({ english, original, englishValue, hindiValue, text }) =>
+        text && (!hindiValue.trim() || (!english.disabled && englishValue !== original)));
+    if (!entries.length) return reset("Add or edit English, or clear a Hindi field to get a suggestion.");
+
+    function canFill(entry) {
+      return dialog.open && eligible(entry.hindi) && entry.hindi.value === entry.hindiValue &&
+        currentEnglish(entry) === entry.englishValue;
+    }
 
     let filled = 0;
     function fill(entry, value) {
-      const { hindi, text } = entry;
+      const { hindi } = entry;
       const suggestion = value.trim();
-      if (suggestion && suggestion.length <= hindi.maxLength && dialog.open && eligible(hindi) &&
-          !hindi.value.trim() && currentText(entry) === text) {
+      if (suggestion && suggestion.length <= hindi.maxLength && canFill(entry)) {
         hindi.value = suggestion;
         hindi.dispatchEvent(new Event("input", { bubbles: true }));
         filled++;
@@ -133,7 +142,7 @@ function createHindiAutofill(form, data) {
           if (!run.signal.aborted) status.textContent = "Translating into Hindi…";
           for (const entry of remaining) {
             if (run.signal.aborted || !dialog.open) break;
-            if (!eligible(entry.hindi) || entry.hindi.value.trim() || currentText(entry) !== entry.text) continue;
+            if (!canFill(entry)) continue;
             const suggestion = await translator.translate(entry.text, { signal: run.signal }).catch(() => "");
             if (!run.signal.aborted && /\p{Script=Devanagari}/u.test(suggestion)) fill(entry, suggestion);
           }
@@ -152,7 +161,9 @@ function createHindiAutofill(form, data) {
 
   dialog.addEventListener("close", () => { if (!dialog.open) reset(); });
   return {
-    pair(english, hindi, key, input) { pairs.set(hindi, { english, kind: fieldKind(key, input) }); },
+    pair(english, hindi, key, input, original = english.value) {
+      pairs.set(hindi, { english, kind: fieldKind(key, input), original: original.trim() });
+    },
     reset
   };
 }

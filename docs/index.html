@@ -12,9 +12,9 @@
   <script defer src="tree-layout.js?v=5"></script>
   <script defer src="tree-circle.js?v=5"></script>
   <script defer src="tree-view.js?v=11"></script>
-  <script defer src="hindi-autofill.js?v=2"></script>
+  <script defer src="hindi-autofill.js?v=3"></script>
   <script defer src="proposal-comparisons.js"></script>
-  <script defer src="propose.js?v=12"></script>
+  <script defer src="propose.js?v=13"></script>
   <script defer src="app.js?v=7"></script>
 </head>
 <body>
@@ -154,7 +154,7 @@
       <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
       <button class="record-action" id="auto-fill-hindi" type="button" aria-describedby="hindi-autofill-hint">Auto-fill Hindi</button>
       <button class="proposal-action" type="submit">Add to proposal</button>
-      <p class="muted" id="hindi-autofill-hint">Fills empty Hindi fields. Clear a Hindi field to get a new suggestion.</p>
+      <p class="muted" id="hindi-autofill-hint">Fills missing Hindi and refreshes existing Hindi where you change the English.</p>
       <p id="hindi-autofill-status" role="status"></p>
       <p id="proposal-status" role="status" hidden></p>
     </form>

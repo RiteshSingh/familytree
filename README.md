@@ -12,7 +12,7 @@ On the site, use **Edit** beside a fact to propose a correction to that entry, i
 
 Use the English and Hindi fields to add or correct both versions in the same proposal. Existing translations are filled in when you edit. You can submit a Hindi correction on its own. New details need an English value, and Hindi is optional. Sex and email use shared fields.
 
-Select **Auto-fill Hindi** after entering English. It fills empty Hindi fields using matching entries from the GEDCOM and the browser’s on-device translator when available. Clear a Hindi field to request a new suggestion, then review the wording before adding the change to your proposal. The browser may need to download a Hindi language pack on first use.
+Select **Auto-fill Hindi** after entering English. It fills missing Hindi and refreshes existing Hindi for any English values you add or edit. It uses matching entries from the GEDCOM and the browser’s on-device translator when available. To request a new suggestion for unchanged English, clear its Hindi field first. Review the suggestions before adding the change to your proposal. The browser may need to download a Hindi language pack on first use.
 
 Choose **Add to proposal** after each edit or addition. Use **Review proposal** in the site header to check the draft, remove any unwanted changes, and open one GitHub issue. You can include up to 50 changes across people and families in one draft. The draft stays on the current page until you reload or clear it. For larger drafts, copy the issue text from the review window and paste it into GitHub. GitHub sign-in is required, and issues are public.
 

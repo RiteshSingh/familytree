@@ -250,7 +250,7 @@ const recordProposalDialog = (() => {
     const definitions = selectedFields();
     const compare = editKinds.includes(kind);
     renderInputs(fields, definitions.map(field => ({
-      ...field, compare,
+      ...field, original: field.value, compare,
       value: draft[field.key] ?? (kind === "relationship" && field.key === "sex" && parentSex[relationship] || field.value)
     })), kind === "add" || kind === "relationship");
   }
@@ -291,7 +291,7 @@ const recordProposalDialog = (() => {
   function renderInputs(container, definitions, requiredName = false, mainFields = true) {
     container.replaceChildren();
     const englishInputs = new Map();
-    for (const { key, label, input: type, value, compare } of definitions) {
+    for (const { key, label, input: type, value, original, compare } of definitions) {
       const field = document.createElement("div");
       const wrapper = document.createElement("label");
       wrapper.textContent = label;
@@ -301,8 +301,8 @@ const recordProposalDialog = (() => {
         input.lang = "hi";
         const baseKey = key.slice(0, -2);
         const english = englishInputs.get(baseKey);
-        hindiAutofill.pair(english.input, input, baseKey, english.type);
-      } else englishInputs.set(key, { input, type });
+        hindiAutofill.pair(english.input, input, baseKey, english.type, english.original);
+      } else englishInputs.set(key, { input, type, original });
       if (mainFields) input.name = key;
       if (type === "sex") {
         for (const [code, description] of sexChoices) option(input, code, description);
