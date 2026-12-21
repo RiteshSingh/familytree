@@ -24,6 +24,8 @@ Maintainers review submissions in [GitHub Issues](https://github.com/RiteshSingh
 
 For proposals that need a pull request before publishing, run [Prepare a record proposal for review](https://github.com/RiteshSingh/familytree/actions/workflows/review-record.yml) with the issue number. Review the generated changes and merge the pull request to approve them. Keep the `Closes #…` reference to close the issue through GitHub.
 
+Both workflows check generation placement in the Linear and Circular trees before committing the update. Children must be one generation after their parents, and partners and siblings must share a generation. If the check fails, the workflow log identifies the affected families and people.
+
 If several proposals are ready, merge each pull request before preparing the next. If a branch falls behind and conflicts with a merged proposal, run the workflow again from `main`. If the same record changed since submission, ask for an updated proposal.
 
 ## Update the public tree

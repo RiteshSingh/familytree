@@ -7,6 +7,7 @@ const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 const { parseGedcom } = require("../docs/gedcom.js");
 const { applyProposal, editorData, familyFields, personFields } = require("./record-proposals.cjs");
+const { validateTreeGenerations } = require("./check-tree-generations.cjs");
 
 const layoutScript = readFileSync(join(__dirname, "../docs/tree-layout.js"), "utf8");
 const layout = runInNewContext(layoutScript + "\nlayoutFamilyTree");
@@ -76,6 +77,18 @@ test("a new sibling inherits the generation of a relative linked through marriag
   const ranks = ranksFor(withSibling);
   assert.equal(ranks.get("@PROPOSAL5@"), ranks.get("@PROPOSAL4@"));
   assert.equal(ranks.get("@PROPOSAL4FATHER@"), ranks.get("@PROPOSAL4@") - 1);
+  const { people, families } = parseGedcom(withSibling);
+  validateTreeGenerations({ people, families });
+});
+
+test("publication rejects a partnership between generations in both layouts", () => {
+  const { people, families } = parseGedcom(gedcom);
+  families.push({ id: "3", parents: ["@ROOT@", "@SUBJECT@"], children: [] });
+  assert.throws(() => validateTreeGenerations({ people, families }), error => {
+    assert.match(error.message, /Linear tree: Family #3: Partners must share a generation/);
+    assert.match(error.message, /Circular tree: Family #3: Partners must share a generation/);
+    return true;
+  });
 });
 
 test("aligning partners preserves the order of every parent and child", () => {

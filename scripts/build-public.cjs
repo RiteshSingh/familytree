@@ -4,6 +4,7 @@ const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { parseGedcom } = require("../docs/gedcom.js");
 const { editorData, personFields, familyFields } = require("./record-proposals.cjs");
+const { validateTreeGenerations } = require("./check-tree-generations.cjs");
 
 const source = process.argv[2];
 if (!source) {
@@ -54,6 +55,8 @@ const publicTree = {
     };
   })
 };
+validateTreeGenerations(publicTree);
+console.log("Verified generation placement in the Linear and Circular trees.");
 const json = JSON.stringify(publicTree).replace(/</g, "\\u003c");
 writeFileSync(join(__dirname, "../docs/family-data.js"), "window.publicFamily = " + json + ";\n");
 writeFileSync(join(__dirname, "../docs/rampur-kalan-family-tree.ged"), original);
