@@ -3,7 +3,9 @@
 const { createHash } = require("node:crypto");
 const { readFileSync, writeFileSync } = require("node:fs");
 const { factEditors, editFacts, hindiLines, hindiField, baseField } = require("./gedcom-facts.cjs");
-const { parseGedcomRecords, hindiOf } = require("../docs/gedcom.js");
+const { parseGedcom, parseGedcomRecords, hindiOf } = require("../docs/gedcom.js");
+const { personFields: personLabels, familyFields: familyLabels, editableFields, pairedFields,
+  compareFields, summaryLines } = require("../docs/proposal-comparisons.js");
 
 const personTags = { name: "NAME", sex: "SEX", email: "EMAIL" };
 const eventTags = {
@@ -556,8 +558,46 @@ function applyProposal(text, proposal, issueNumber) {
   return updated;
 }
 
+function proposalSummary(original, proposal) {
+  const { people, families } = parseGedcom(original);
+  const names = new Map(people.map(({ id, name, nameHi }) => [id, [name, nameHi].filter(Boolean).join(" | ")]));
+  const changes = proposal.kind === "batch" ? proposal.changes : [proposal];
+  const entries = changes.map(change => {
+    const { kind, id, recordType, ref, values, note, noteHi } = change;
+    const index = recordIndex(id || "");
+    const isFamily = kind === "family" || recordType === "family";
+    const record = isFamily ? families[index] : people[index];
+    const familyNames = isFamily && record?.parents.map(parent => names.get(parent)).filter(Boolean).join(" and ");
+    const subject = isFamily ? (familyNames ? `Family of ${familyNames}` : `Family ${id}`) :
+      names.get(record?.id) || `Person ${id}`;
+
+    if (kind === "add") return { title: "Add " + values.name.replaceAll("/", "").trim(), comparisons: [] };
+    if (kind === "parents" || kind === "relationship") {
+      const role = kind === "parents" ? "both parents" : change.relationship;
+      return { title: `Add ${role} for ${subject}`, comparisons: [] };
+    }
+
+    const block = recordBlock(original, isFamily ? "FAM" : "INDI", id);
+    if (kind === "fact") {
+      const definitions = factEditors(block)[ref].map(field => ({
+        ...field, valueHi: field.input === "sex" || field.label === "Email" ? undefined : field.valueHi ?? ""
+      }));
+      const fact = record?.facts.find(entry => entry.ref === ref);
+      return { title: `Edit ${fact?.label || "fact"} · ${subject}`, comparisons: compareFields(pairedFields(definitions), values) };
+    }
+
+    const labels = isFamily ? familyLabels : personLabels;
+    const keys = Object.keys(values);
+    const definitions = editableFields(labels, getFields(block, keys));
+    const title = keys.length ? `Edit ${subject}` : `Add a note for ${subject}`;
+    return { title, comparisons: compareFields(definitions, values, note.trim(), noteHi?.trim()) };
+  });
+
+  return [...summaryLines(entries, true), ""].join("\n");
+}
+
 if (require.main === module) {
-  const [gedcomPath, issuePath] = process.argv.slice(2);
+  const [gedcomPath, issuePath, summaryPath] = process.argv.slice(2);
   const issue = JSON.parse(readFileSync(issuePath, "utf8"));
   const body = issue.body?.replace(/\r\n/g, "\n");
   const payload = body?.includes(marker) && body.match(/^\x60{3}json\n([^]*?)\n\x60{3}[ \t]*$/m);
@@ -565,9 +605,11 @@ if (require.main === module) {
     throw new Error("Choose an open issue submitted from the family tree proposal form.");
   }
   const original = readFileSync(gedcomPath, "utf8");
-  const updated = applyProposal(original, JSON.parse(payload[1]), issue.number);
+  const proposal = JSON.parse(payload[1]);
+  const updated = applyProposal(original, proposal, issue.number);
   if (updated === original) throw new Error("This proposal has no changes.");
-  require("../docs/gedcom.js").parseGedcom(updated);
+  parseGedcom(updated);
+  if (summaryPath) writeFileSync(summaryPath, proposalSummary(original, proposal));
   writeFileSync(gedcomPath, updated);
 }
 

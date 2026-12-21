@@ -98,6 +98,7 @@ function createHindiAutofill(form, data) {
       if (suggestion && suggestion.length <= hindi.maxLength && dialog.open && eligible(hindi) &&
           !hindi.value.trim() && currentText(entry) === text) {
         hindi.value = suggestion;
+        hindi.dispatchEvent(new Event("input", { bubbles: true }));
         filled++;
         return true;
       }

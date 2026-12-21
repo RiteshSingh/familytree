@@ -39,14 +39,10 @@ const recordProposalDialog = (() => {
   const changeList = byId("proposal-changes");
   const draft = [];
   let selection;
-  const personFields = {
-    name: "Name", sex: "Sex", email: "Email", birthDate: "Birth date", birthPlace: "Birth place",
-    deathDate: "Death date", deathPlace: "Death place"
-  };
-  const familyFields = { marriageDate: "Marriage date", marriagePlace: "Marriage place" };
+  const { personFields, familyFields, sexChoices, hindiKey, sharedField, pairedFields, editableFields,
+    compareFields, comparisonText, summaryLines } = recordProposalComparisons;
+  const editKinds = ["edit", "family", "fact"];
   const parentSex = { mother: "F", father: "M" };
-  const hindiKey = key => key.endsWith("Hi");
-  const sharedField = key => key === "sex" || key === "email";
   const englishName = id => people.get(id)?.name || "Unnamed person " + id;
   const hindiName = id => people.get(id)?.nameHi ||
     (people.get(id)?.name ? "" : "अनाम व्यक्ति " + hindiNumber.format(id));
@@ -240,20 +236,7 @@ const recordProposalDialog = (() => {
     const labels = kind === "family" ? familyFields : kind === "note" || kind === "parents" || (kind === "relationship" && relatives.value)
       ? {} : personFields;
     const stored = kind === "add" || kind === "relationship" ? {} : record?.editor.fields || {};
-    return pairedFields(Object.entries(labels).map(([key, label]) => ({
-      key, label,
-      input: key === "name" || key === "sex" ? key : "text",
-      value: stored[key] || "",
-      valueHi: sharedField(key) ? undefined : stored[key + "Hi"] || ""
-    })));
-  }
-
-  function pairedFields(definitions) {
-    return definitions.flatMap(field => field.valueHi === undefined ? [field] : [
-      { ...field, label: field.label + " (English)" },
-      { ...field, key: field.key + "Hi", label: field.label + " (Hindi)",
-        input: field.input === "note" ? "note" : "text", value: field.valueHi }
-    ]);
+    return editableFields(labels, stored);
   }
 
   function requireEnglish(values) {
@@ -265,15 +248,51 @@ const recordProposalDialog = (() => {
   function renderFields() {
     const { kind, relationship, draft } = selection;
     const definitions = selectedFields();
+    const compare = editKinds.includes(kind);
     renderInputs(fields, definitions.map(field => ({
-      ...field, value: draft[field.key] ?? (kind === "relationship" && field.key === "sex" && parentSex[relationship] || field.value)
+      ...field, compare,
+      value: draft[field.key] ?? (kind === "relationship" && field.key === "sex" && parentSex[relationship] || field.value)
     })), kind === "add" || kind === "relationship");
+  }
+
+  function showComparisonValue(element, value, type, lang) {
+    element.textContent = comparisonText(value, type);
+    element.lang = value ? lang : "";
+  }
+
+  function valueComparison(oldValue, newValue, type, lang = "") {
+    const comparison = document.createElement("dl");
+    comparison.className = "proposal-comparison";
+    for (const [label, text] of [["Old value", oldValue], ["New value", newValue]]) {
+      const column = document.createElement("div");
+      const term = document.createElement("dt");
+      const value = document.createElement("dd");
+      term.textContent = label;
+      showComparisonValue(value, text, type, lang);
+      column.append(term, value);
+      comparison.append(column);
+    }
+    return comparison;
+  }
+
+  function liveComparison(input, type) {
+    const original = input.value.trim();
+    const comparison = valueComparison(original, original, type, input.lang);
+    const newValue = comparison.querySelectorAll("dd")[1];
+    comparison.hidden = true;
+    input.addEventListener("input", () => {
+      const value = input.value.trim();
+      comparison.hidden = value === original;
+      showComparisonValue(newValue, value, type, input.lang);
+    });
+    return comparison;
   }
 
   function renderInputs(container, definitions, requiredName = false, mainFields = true) {
     container.replaceChildren();
     const englishInputs = new Map();
-    for (const { key, label, input: type, value } of definitions) {
+    for (const { key, label, input: type, value, compare } of definitions) {
+      const field = document.createElement("div");
       const wrapper = document.createElement("label");
       wrapper.textContent = label;
       const input = document.createElement(type === "sex" ? "select" : type === "note" ? "textarea" : "input");
@@ -286,13 +305,12 @@ const recordProposalDialog = (() => {
       } else englishInputs.set(key, { input, type });
       if (mainFields) input.name = key;
       if (type === "sex") {
-        const choices = [["", "Not recorded"], ["F", "Female"], ["M", "Male"], ["U", "Unknown"], ["X", "Intersex"]];
-        if (value && !choices.some(choice => choice[0] === value)) choices.push([value, value]);
-        for (const [code, description] of choices) option(input, code, description);
+        for (const [code, description] of sexChoices) option(input, code, description);
+        if (!sexChoices.has(value)) option(input, value, value);
       } else if (type === "note") {
         input.maxLength = 1500;
         input.rows = 4;
-        wrapper.className = "proposal-wide";
+        field.className = "proposal-wide";
       } else {
         input.maxLength = 160;
       }
@@ -306,7 +324,9 @@ const recordProposalDialog = (() => {
         input.setAttribute("aria-describedby", hint.id);
         wrapper.append(input, hint);
       } else wrapper.append(input);
-      container.append(wrapper);
+      field.append(wrapper);
+      if (compare) field.append(liveComparison(input, type));
+      container.append(field);
     }
   }
 
@@ -415,7 +435,8 @@ const recordProposalDialog = (() => {
   form.addEventListener("submit", event => {
     event.preventDefault();
     const { kind, record, relationship, recordType, fact } = selection;
-    const originals = new Map(selectedFields().map(({ key, value }) => [key, value.trim()]));
+    const definitions = selectedFields();
+    const originals = new Map(definitions.map(({ key, value }) => [key, value.trim()]));
     const current = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const values = Object.fromEntries(Object.entries(current).filter(([key, value]) =>
       value !== originals.get(key) || (hindiKey(key) && value && current[key.slice(0, -2)] !== originals.get(key.slice(0, -2)))));
@@ -466,12 +487,8 @@ const recordProposalDialog = (() => {
     }
     if (kind === "relationship") title += " · " + (proposal.relativeId ? nameOf(proposal.relativeId) :
       bilingualText(values.name.replaceAll("/", ""), values.nameHi));
-    const changedFields = selectedFields().filter(({ key }) => Object.hasOwn(values, key)).map(({ label }) => label);
-    if (kind === "edit" && note) changedFields.push(noteHi ? "Note (English and Hindi)" : "Note (English)");
-    let detail = "";
-    if (["edit", "family", "fact"].includes(kind)) detail = changedFields.join(", ");
-    if (kind === "note") detail = note.split(/\r?\n/, 1)[0].slice(0, 80);
-    const entry = { proposal, title, detail, context };
+    const comparisons = editKinds.includes(kind) || kind === "note" ? compareFields(definitions, values, note, noteHi) : [];
+    const entry = { proposal, title, context, comparisons };
     const next = [...draft, entry];
     if (next.length > 50 || issuePayload(next).length > 40_000) {
       status.textContent = "This draft is full. Submit it or remove an edit before adding another change.";
@@ -495,11 +512,11 @@ const recordProposalDialog = (() => {
 
   function renderReview() {
     const multiple = draft.length > 1;
-    const descriptions = draft.map(({ title, detail }, index) => `${index + 1}. ${title}${detail ? " · " + detail : ""}`);
+    const summary = summaryLines(draft);
     const body = [
       "<!-- rampur-kalan-record-proposal-v1 -->",
+      ...(summary.length ? ["", ...summary, "", "### Proposal data", ""] : []),
       "\x60\x60\x60json", issuePayload(draft), "\x60\x60\x60",
-      ...(multiple ? ["", "### Proposed changes", "", ...descriptions] : []),
       ...draft.flatMap(({ context }, index) => context
         ? ["", "### Context or sources" + (multiple ? ` for change ${index + 1}` : ""), "", context] : [])
     ].join("\n");
@@ -520,10 +537,12 @@ const recordProposalDialog = (() => {
       : "Copy the issue text below and paste it into the GitHub issue before submitting.";
 
     changeList.replaceChildren();
-    draft.forEach(({ title, detail }, index) => {
+    draft.forEach(({ title, comparisons }, index) => {
       const item = document.createElement("li");
-      const description = document.createElement("span");
-      description.textContent = detail ? title + " · " + detail : title;
+      const heading = document.createElement("div");
+      heading.className = "record-heading";
+      const description = document.createElement("strong");
+      description.textContent = title;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "record-action";
@@ -536,7 +555,13 @@ const recordProposalDialog = (() => {
         renderReview();
         changeList.querySelectorAll("button")[Math.min(index, draft.length - 1)].focus();
       });
-      item.append(description, remove);
+      heading.append(description, remove);
+      item.append(heading);
+      for (const { label, oldValue, newValue, type, lang } of comparisons) {
+        const field = document.createElement("h3");
+        field.textContent = label;
+        item.append(field, valueComparison(oldValue, newValue, type, lang));
+      }
       changeList.append(item);
     });
   }

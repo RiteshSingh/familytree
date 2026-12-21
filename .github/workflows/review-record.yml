@@ -30,15 +30,43 @@ jobs:
             echo "Enter a positive issue number."
             exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$RUNNER_TEMP/record-proposal.json"
+          proposal="$RUNNER_TEMP/record-proposal.json"
+          changes="$RUNNER_TEMP/record-proposal-changes.md"
+          description="$RUNNER_TEMP/record-proposal.md"
+          message="$RUNNER_TEMP/record-proposal-commit.txt"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE" > "$proposal"
           gedcom=docs/rampur-kalan-family-tree.ged
-          node scripts/record-proposals.cjs "$gedcom" "$RUNNER_TEMP/record-proposal.json"
+          node scripts/record-proposals.cjs "$gedcom" "$proposal" "$changes"
+          {
+            printf 'Closes #%s\n\n' "$ISSUE"
+            cat "$changes"
+          } > "$description"
           node scripts/build-public.cjs "$gedcom"
           branch="record-proposal/$ISSUE-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- "$gedcom" docs/family-data.js
-          git commit -m "Apply family tree proposal #$ISSUE"
+          {
+            printf 'Apply family tree proposal #%s\n\n' "$ISSUE"
+            cat "$changes"
+          } > "$message"
+          git commit --cleanup=verbatim --file="$message"
           git push origin "HEAD:refs/heads/$branch"
-          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1&title=Family+tree+proposal+%23$ISSUE&body=Closes+%23$ISSUE"
-          printf 'Review [proposal #%s](%s/%s/issues/%s), then [open the pull request](%s). Review both files before merging.\n' "$ISSUE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$ISSUE" "$compare" >> "$GITHUB_STEP_SUMMARY"
+          compare="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1&title=Family+tree+proposal+%23$ISSUE"
+          body=$(jq -sRr @uri "$description")
+          copy_description=false
+          if (( ${#compare} + ${#body} + 6 < 7000 )); then
+            compare+="&body=$body"
+          else
+            compare+="&body=Closes+%23$ISSUE"
+            copy_description=true
+          fi
+          {
+            printf 'Review [proposal #%s](%s/%s/issues/%s), then [open the pull request](%s). Review both files before merging.\n' "$ISSUE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$ISSUE" "$compare"
+            printf '\n'
+            cat "$changes"
+            if [[ "$copy_description" == true ]]; then
+              printf '\nCopy this description into the pull request.\n\n'
+              sed 's/^/    /' "$description"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
