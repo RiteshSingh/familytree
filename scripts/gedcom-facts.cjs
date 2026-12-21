@@ -9,7 +9,7 @@ const baseField = key => hindiField(key) ? key.slice(0, -2) : key;
 
 function hindiLines(value, level, eol) {
   return value.replace(/@/g, "@@").split(/\r\n|\r|\n/).flatMap((line, index) => {
-    const chunks = line.match(/[\s\S]{1,55}/gu) || [""];
+    const chunks = line.match(/[\s\S]{0,54}\S|[\s\S]{1,55}/gu) || [""];
     return chunks.map((chunk, part) => {
       const tag = part ? "CONC" : index ? "CONT" : "_HINDI";
       return `${level + Number(tag !== "_HINDI")} ${tag}${chunk ? " " + chunk : ""}${eol}`;

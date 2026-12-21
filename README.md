@@ -2,7 +2,7 @@
 
 Browse the people directory, grandparents and immediate family at the [GitHub Pages site](https://riteshsingh.github.io/familytree/). Open [Linear tree](https://riteshsingh.github.io/familytree/?view=tree) to pan, zoom, find someone by name, or select a person to read their details. You can also open `docs/index.html` directly in a browser.
 
-The public site includes names, relationships, life events, notes and source citations. **Download GEDCOM** provides the complete published file, including reviewed changes.
+The public site includes names, relationships, life events, notes and source citations. **Download GEDCOM** provides the complete published file, including English values and their Hindi translations.
 
 The site displays English and Hindi together. Search by name in either language.
 
@@ -28,7 +28,7 @@ If several proposals are ready, merge each pull request before preparing the nex
 
 The published source of truth is `docs/rampur-kalan-family-tree.ged`. After an approved change, regenerate the site data from that file and commit both files together.
 
-Approved Hindi edits are stored with their corresponding GEDCOM fields using the `_HINDI` extension. For entries without a field-level Hindi version, the site uses the existing translations in `scripts/hindi-translations.json` and formats recognized dates automatically.
+The GEDCOM stores existing translations and approved Hindi edits with their corresponding fields using the `_HINDI` extension. The site can also use `scripts/hindi-translations.json` as a fallback and format recognized dates automatically.
 
 ```sh
 node scripts/build-public.cjs docs/rampur-kalan-family-tree.ged
