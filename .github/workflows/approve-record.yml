@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      issues: write
+      issues: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,29 +53,11 @@ jobs:
             fi
           }
 
-          comment_on_issue() {
-            local marker='<!-- rampur-kalan-approved-changes -->'
-            local existing
-            grep -qx '### Proposed changes' "$changes" || return 0
-            existing=$(gh api --paginate "$endpoint/comments" --jq \
-              '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- rampur-kalan-approved-changes -->"))) | .id')
-            [[ -z "$existing" ]] || return 0
-            {
-              printf '%s\n\n## Approved changes\n\n' "$marker"
-              cat "$changes"
-            } > "$RUNNER_TEMP/approved-proposal-comment.md"
-            gh api --method POST "$endpoint/comments" \
-              -F "body=@$RUNNER_TEMP/approved-proposal-comment.md" --silent
-          }
-
           for attempt in 1 2 3 4; do
             git fetch origin main
             git reset --hard FETCH_HEAD
-            applied_commit=$(git log -1 --format=%H --grep="^$title$")
-            if [[ -n "$applied_commit" ]]; then
+            if [[ -n "$(git log -1 --format=%H --grep="^$title$")" ]]; then
               echo "Proposal is already on main. Continuing to publication."
-              git show -s --format=%b "$applied_commit" > "$changes"
-              comment_on_issue
               exit 0
             fi
             check_issue
@@ -93,7 +75,6 @@ jobs:
                 printf '## Approved [proposal #%s](%s/%s/issues/%s)\n\n' "$ISSUE" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$ISSUE"
                 cat "$changes"
               } >> "$GITHUB_STEP_SUMMARY"
-              comment_on_issue
               exit 0
             fi
             if [[ "$attempt" == 4 ]]; then exit 1; fi
