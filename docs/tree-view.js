@@ -121,13 +121,14 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
   }
 
   function branchButton(id, className) {
-    const name = data.people.get(id).displayName;
+    const { displayName, displayNameHi } = data.people.get(id);
     const button = document.createElement("button");
     button.type = "button";
     button.className = className;
     button.dataset.ancestor = id;
-    button.textContent = name;
-    button.title = `Focus on the branch of ${name}`;
+    button.append(showBilingual(document.createElement("span"), displayName, displayNameHi, "\n"));
+    button.title = bilingualText(`Focus on the branch of ${displayName}`,
+      `${displayNameHi || displayName} की शाखा देखें`);
     button.setAttribute("aria-label", button.title);
     return button;
   }
@@ -146,7 +147,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
       label.style.top = `${y}px`;
       label.style.transform = `translate(-50%, -50%) rotate(${rotation}deg)`;
       label.style.setProperty("--branch-label-width", `${width}px`);
-      label.style.setProperty("--branch-label-max", `${Math.min(480, width / (label.textContent.length * 0.65))}px`);
+      const longestLine = Math.max(...label.textContent.split("\n").map(line => line.length));
+      label.style.setProperty("--branch-label-max", `${Math.min(480, width / (longestLine * 0.65))}px`);
       elements.append(label);
 
       const row = document.createElement("li");
@@ -168,7 +170,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
       const button = document.createElement("button");
       button.type = "button";
       button.className = "person-button";
-      button.textContent = data.people.get(id).displayName;
+      const { displayName, displayNameHi } = data.people.get(id);
+      showBilingual(button, displayName, displayNameHi);
       button.addEventListener("click", () => {
         onSelect(id, { revealInTree: true });
         lineageName.focus({ preventScroll: true });
@@ -179,10 +182,9 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
     return list;
   }
 
-  function lineageGroup(key, relatives, immediateLabel, laterLabel, direction, grandLabel) {
+  function lineageGroup(key, relatives, immediateLabel, laterLabel, grandLabel) {
     const group = document.createElement("section");
-    const heading = document.createElement("h3");
-    heading.textContent = immediateLabel;
+    const heading = showBilingual(document.createElement("h3"), ...immediateLabel);
     group.append(heading);
     const generations = new Map();
     for (const [id, distance] of relatives) {
@@ -193,7 +195,7 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
     else {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "None recorded";
+      showBilingual(empty, "None recorded", "कोई विवरण दर्ज नहीं है");
       group.append(empty);
     }
     if (generations.size > 1) {
@@ -207,12 +209,17 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
         saveViewChange();
       });
       const summary = document.createElement("summary");
-      summary.textContent = laterLabel;
+      showBilingual(summary, ...laterLabel);
       details.append(summary);
       for (const [distance, ids] of generations) {
         if (distance === 1) continue;
         const title = document.createElement("h4");
-        title.textContent = distance === 2 ? grandLabel : `${distance} generations ${direction}`;
+        const ancestors = key === "ancestors";
+        const generation = [
+          `${distance} generations ${ancestors ? "back" : "down"}`,
+          `${hindiNumber.format(distance)} पीढ़ियाँ ${ancestors ? "पहले" : "बाद"}`
+        ];
+        showBilingual(title, ...(distance === 2 ? grandLabel : generation));
         details.append(title, lineageList(ids));
       }
       group.append(details);
@@ -266,10 +273,13 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
     display.classList.toggle("tree-display-sidebar", hasBranches || focused);
     find("tree-branch-instructions").hidden = !hasBranches;
     if (lineage) {
-      lineageName.textContent = people.get(activeId).displayName;
+      const { displayName, displayNameHi } = people.get(activeId);
+      showBilingual(lineageName, displayName, displayNameHi);
       lineageRelatives.replaceChildren(
-        lineageGroup("ancestors", lineage.ancestors, "Parents", "More ancestors", "back", "Grandparents"),
-        lineageGroup("descendants", lineage.descendants, "Children", "More descendants", "down", "Grandchildren")
+        lineageGroup("ancestors", lineage.ancestors, ["Parents", "माता-पिता"],
+          ["More ancestors", "अन्य पूर्वज"], ["Grandparents", "दादा-दादी और नाना-नानी"]),
+        lineageGroup("descendants", lineage.descendants, ["Children", "संतान"],
+          ["More descendants", "अन्य वंशज"], ["Grandchildren", "पोते-पोतियाँ और नाती-नातिनें"])
       );
       lineageRelatives.scrollTop = 0;
     } else lineageRelatives.replaceChildren();
@@ -286,14 +296,23 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
     else branchList.replaceChildren();
     for (const person of layout.people) {
       const button = document.createElement("button");
+      const { displayName, displayNameHi } = data.people.get(person.id);
       const label = document.createElement("span");
-      label.textContent = data.people.get(person.id).displayName;
-      button.append(label);
-      button.type = "button";
+      label.textContent = displayName;
       button.className = "tree-person";
+      button.append(label);
+      if (displayNameHi) {
+        const translation = document.createElement("span");
+        translation.lang = "hi";
+        translation.textContent = displayNameHi;
+        button.append(translation);
+        button.classList.add("tree-person-bilingual");
+      }
+      button.type = "button";
       if (person.sector !== undefined) button.classList.add(`tree-tone-${person.sector}`);
       button.dataset.person = person.id;
-      button.title = label.textContent;
+      button.title = bilingualText(displayName, displayNameHi);
+      button.setAttribute("aria-label", button.title);
       button.style.left = person.x - TREE_CARD.width / 2 + "px";
       button.style.top = person.y + "px";
       button.style.width = TREE_CARD.width + "px";
@@ -462,7 +481,8 @@ function createFamilyTreeView(container, { onSelect, onFocusChange, onViewChange
         const choice = document.createElement("button");
         choice.type = "button";
         choice.className = "person-button";
-        choice.textContent = data.people.get(id).displayName;
+        const { displayName, displayNameHi } = data.people.get(id);
+        showBilingual(choice, displayName, displayNameHi);
         choice.addEventListener("click", () => goToRelative(id));
         item.append(choice);
         return item;

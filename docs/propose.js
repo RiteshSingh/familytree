@@ -37,10 +37,15 @@ const recordProposalDialog = (() => {
   };
   const familyFields = { marriageDate: "Marriage date", marriagePlace: "Marriage place" };
   const parentSex = { mother: "F", father: "M" };
-  const nameOf = id => people.get(id)?.name || "Unnamed person " + id;
+  const englishName = id => people.get(id)?.name || "Unnamed person " + id;
+  const hindiName = id => people.get(id)?.nameHi ||
+    (people.get(id)?.name ? "" : "अनाम व्यक्ति " + hindiNumber.format(id));
+  const nameOf = id => bilingualText(englishName(id), hindiName(id));
   const familyName = family => {
-    const names = family.parents.map(nameOf).join(" and ");
-    return names ? "Family of " + names : "Family " + family.id;
+    const names = family.parents.map(englishName).join(" and ");
+    const namesHi = family.parents.map(id => hindiName(id) || englishName(id)).join(" और ");
+    return bilingualText(names ? "Family of " + names : "Family " + family.id,
+      namesHi ? namesHi + " का परिवार" : "परिवार " + hindiNumber.format(family.id));
   };
 
   function option(select, value, text) {
@@ -55,7 +60,7 @@ const recordProposalDialog = (() => {
     if (optional) option(select, "", "Not specified");
     option(select, optional ? "new" : "", "Create a new person");
     const sorted = [...people.keys()].filter(id => id !== subjectId)
-      .sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+      .sort((a, b) => englishName(a).localeCompare(englishName(b)));
     for (const id of sorted) option(select, id, nameOf(id) + " · " + id);
   }
 
@@ -325,7 +330,8 @@ const recordProposalDialog = (() => {
       for (const family of sorted) option(parents, family.id, familyName(family) + " · " + family.id);
       byId("proposal-title").textContent = "Add a person";
     } else if (kind === "fact") {
-      byId("proposal-title").textContent = "Edit " + fact.label + " · " + (forFamily ? familyName(record) : nameOf(id));
+      byId("proposal-title").textContent = "Edit " + bilingualText(fact.label, fact.labelHi) + " · " +
+        (forFamily ? familyName(record) : nameOf(id));
     } else {
       byId("proposal-title").textContent = kind === "note" ? "Add a note for " + nameOf(id) :
         kind === "family" ? "Edit " + familyName(record) : "Edit details for " + nameOf(id);

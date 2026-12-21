@@ -43,6 +43,7 @@ function indexTree(data) {
     person.id, {
       ...person,
       displayName: person.name || `Unnamed person ${index + 1}`,
+      displayNameHi: person.nameHi || (person.name ? "" : `अनाम व्यक्ति ${hindiNumber.format(index + 1)}`),
       childOf: [],
       parentIn: []
     }
@@ -62,7 +63,7 @@ function relatives(person, from, role) {
 }
 
 function personButton(person) {
-  const button = node("button", person.displayName, "person-button");
+  const button = showBilingual(node("button", "", "person-button"), person.displayName, person.displayNameHi);
   button.type = "button";
   button.dataset.person = person.id;
   button.addEventListener("click", () => selectPerson(person.id, { moveFocus: true }));
@@ -82,33 +83,41 @@ function factList(record, recordType) {
     const entry = node("div");
     entry.className = "fact";
     const label = node("dt", "", "fact-heading");
-    label.append(node("span", fact.label));
+    label.append(showBilingual(node("span"), fact.label, fact.labelHi));
     if (fact.editor) {
       label.append(recordAction("Edit", { kind: "fact", recordType, id: record.id, ref: fact.editor.ref }, "Edit " + fact.label));
     }
-    entry.append(label, node("dd", fact.value));
+    const value = showBilingual(node("dd"), fact.value, fact.valueHi, "\n");
+    if (fact.valueHi) value.classList.add("bilingual-fact-value");
+    entry.append(label, value);
     facts.append(entry);
   }
   return facts;
 }
 
 const searchKey = value => value.normalize("NFKC").toLocaleLowerCase().trim();
+const matchesName = (person, query) => [person.displayName, person.displayNameHi]
+  .some(name => searchKey(name).includes(query));
+
+function noMatchingNames() {
+  return showBilingual(node("li", "", "muted empty"), "No matching names.", "कोई मिलता-जुलता नाम नहीं मिला।");
+}
 
 function findTreeMatches() {
   const query = searchKey(treeSearch.value);
-  return query ? tree.ordered.filter(person => searchKey(person.displayName).includes(query)) : [];
+  return query ? tree.ordered.filter(person => matchesName(person, query)) : [];
 }
 
 function renderTreeMatches() {
   const items = findTreeMatches().map(person => {
     const item = node("li");
-    const button = node("button", person.displayName, "person-button");
+    const button = showBilingual(node("button", "", "person-button"), person.displayName, person.displayNameHi);
     button.type = "button";
     button.addEventListener("click", () => goToTreeMatch(person.id));
     item.append(button);
     return item;
   });
-  if (!items.length) items.push(node("li", "No matching names.", "muted empty"));
+  if (!items.length) items.push(noMatchingNames());
   treeMatches.replaceChildren(...items);
   treeMatches.hidden = !searchKey(treeSearch.value);
 }
@@ -182,22 +191,24 @@ function setView(nextView, updateUrl = false) {
 
 function renderDirectory() {
   const query = searchKey(search.value);
-  const matches = tree.ordered.filter(person => searchKey(person.displayName).includes(query));
-  byId("result-count").textContent = query
-    ? `${matches.length} of ${tree.ordered.length} people`
-    : `${tree.ordered.length} people`;
+  const matches = tree.ordered.filter(person => matchesName(person, query));
+  const total = tree.ordered.length;
+  showBilingual(byId("result-count"),
+    query ? `${matches.length} of ${total} people` : `${total} people`,
+    query ? `${hindiNumber.format(total)} में से ${hindiNumber.format(matches.length)} सदस्य` : `${hindiNumber.format(total)} सदस्य`
+  );
   directory.replaceChildren(...matches.map(person => {
     const item = node("li");
     item.append(personButton(person));
     return item;
   }));
-  if (!matches.length) directory.append(node("li", "No matching names.", "muted empty"));
+  if (!matches.length) directory.append(noMatchingNames());
   updateCurrentPerson();
 }
 
 function renderProfile(person) {
   const profile = node("div", "", "profile");
-  const name = node("h2", person.displayName, "person-name");
+  const name = showBilingual(node("h2", "", "person-name"), person.displayName, person.displayNameHi, "\n");
   name.id = "profile-name";
   name.tabIndex = -1;
   profile.append(name);
@@ -220,9 +231,9 @@ function recordAction(label, options, accessibleLabel) {
   return button;
 }
 
-function group(container, label, ids, { className = "", actions = [] } = {}) {
+function group(container, label, labelHi, ids, { className = "", actions = [] } = {}) {
   const section = node("div", "", className);
-  const heading = node("h3", label);
+  const heading = showBilingual(node("h3"), label, labelHi);
   if (actions.length) {
     const header = node("div", "", "relationship-heading");
     header.append(heading, ...actions);
@@ -239,7 +250,7 @@ function group(container, label, ids, { className = "", actions = [] } = {}) {
     }
     section.append(list);
   } else {
-    section.append(node("p", "None recorded", "muted"));
+    section.append(showBilingual(node("p", "", "muted"), "None recorded", "कोई विवरण दर्ज नहीं है"));
   }
   container.append(section);
 }
@@ -250,14 +261,15 @@ function renderPedigree(person, parents) {
   byId("ancestry").hidden = parents.length === 0;
   if (!parents.length) return;
 
-  group(pedigree, "Selected person", [person.id], { className: "generation" });
-  group(pedigree, "Parents", parents, { className: "generation" });
+  group(pedigree, "Selected person", "चयनित व्यक्ति", [person.id], { className: "generation" });
+  group(pedigree, "Parents", "माता-पिता", parents, { className: "generation" });
   const grandparents = node("div", "", "generation");
-  grandparents.append(node("h3", "Grandparents"));
+  grandparents.append(showBilingual(node("h3"), "Grandparents", "दादा-दादी और नाना-नानी"));
   for (const id of parents) {
     const parent = tree.people.get(id);
     const ancestors = relatives(parent, "childOf", "parents").filter(id => id !== person.id);
-    group(grandparents, `Parents of ${parent.displayName}`, ancestors, { className: "ancestor-branch" });
+    group(grandparents, `Parents of ${parent.displayName}`, `${parent.displayNameHi || parent.displayName} के माता-पिता`,
+      ancestors, { className: "ancestor-branch" });
   }
   pedigree.append(grandparents);
 }
@@ -268,21 +280,23 @@ function renderRelationships(person, parents) {
     recordAction(label, { kind: "relationship", id: person.id, relationship, familyId }, "Add " + relationship);
   const addBothParents = recordAction("+ Both parents", { kind: "parents", id: person.id }, "Add both parents");
   const groups = [
-    ["Parents", parents, [add("+ Mother", "mother"), add("+ Father", "father"), addBothParents]],
-    ["Siblings", relatives(person, "childOf", "children"), person.childOf.length ? [add("+", "sibling")] : []],
-    ["Partners", relatives(person, "parentIn", "parents"), [add("+", "partner")]],
-    ["Children", relatives(person, "parentIn", "children"), [add("+", "child")]]
+    ["Parents", "माता-पिता", parents, [add("+ Mother", "mother"), add("+ Father", "father"), addBothParents]],
+    ["Siblings", "भाई-बहन", relatives(person, "childOf", "children"), person.childOf.length ? [add("+", "sibling")] : []],
+    ["Partners", "जीवनसाथी", relatives(person, "parentIn", "parents"), [add("+", "partner")]],
+    ["Children", "संतान", relatives(person, "parentIn", "children"), [add("+", "child")]]
   ];
   family.replaceChildren();
-  for (const [label, ids, actions] of groups) {
-    if (ids.length || actions.length) group(family, label, ids, { actions });
+  for (const [label, labelHi, ids, actions] of groups) {
+    if (ids.length || actions.length) group(family, label, labelHi, ids, { actions });
   }
   byId("relationships").hidden = false;
 
   const events = byId("family-events");
   events.replaceChildren();
   for (const household of new Set([...person.childOf, ...person.parentIn])) {
-    const title = household.parents.map(id => tree.people.get(id)?.displayName).filter(Boolean).join(" and ");
+    const partners = household.parents.map(id => tree.people.get(id)).filter(Boolean);
+    const title = partners.map(partner => partner.displayName).join(" and ");
+    const titleHi = partners.map(partner => partner.displayNameHi || partner.displayName).join(" और ");
     const section = node("section", "", "family-event");
     const heading = node("div", "", "record-heading");
     const actions = node("div", "", "household-actions");
@@ -290,7 +304,8 @@ function renderRelationships(person, parents) {
       actions.append(add("+ Child", "child", household.id));
     }
     actions.append(recordAction("Edit", { kind: "family", id: household.id }, "Edit " + (title || "family record")));
-    heading.append(node("h3", title ? "Family of " + title : "Family record"), actions);
+    heading.append(showBilingual(node("h3"), title ? "Family of " + title : "Family record",
+      titleHi ? titleHi + " का परिवार" : "परिवार का विवरण"), actions);
     section.append(heading);
     if (household.facts.length) section.append(factList(household, "family"));
     events.append(section);
@@ -318,7 +333,7 @@ function loadTree(data) {
   familyTreeView.load(tree.people, data.families);
   search.value = "";
   treeSearch.value = "";
-  byId("mode").textContent = "Public family tree";
+  showBilingual(byId("mode"), "Public family tree", "सार्वजनिक वंशवृक्ष");
   renderDirectory();
   const linked = tree.people.get(location.hash.slice(1));
   const first = linked || tree.ordered.find(person => person.name && person.childOf.length && person.parentIn.length) ||

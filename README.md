@@ -4,6 +4,8 @@ Browse the people directory, grandparents and immediate family at the [GitHub Pa
 
 The public site includes names, relationships, life events, notes and source citations. **Download GEDCOM** provides the complete published file, including reviewed changes.
 
+The site displays English and Hindi together. Search by name in either language.
+
 ## Propose and review changes
 
 On the site, use **Edit** beside a fact to propose a correction to that entry, including marriage dates, places, and notes. Use **Edit details** or **+ Note** on a person's profile for general changes. In **Immediate family**, use the add buttons beside the relationship groups. Use **+ Child** on a family record to start with that family selected, or **+** beside **People** to add a standalone person.
@@ -23,6 +25,8 @@ If several proposals are ready, merge each pull request before preparing the nex
 ## Update the public tree
 
 The published source of truth is `docs/rampur-kalan-family-tree.ged`. After an approved change, regenerate the site data from that file and commit both files together.
+
+Add Hindi spellings for new names and Hindi translations for new places, notes and labels to `scripts/hindi-translations.json` before rebuilding. Name keys use the displayed spelling without GEDCOM surname slashes. Fact text keys match each English display line. The build formats dates and keeps email addresses as written.
 
 ```sh
 node scripts/build-public.cjs docs/rampur-kalan-family-tree.ged

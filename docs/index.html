@@ -5,39 +5,40 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
-  <title>Rampur Kalan Family Tree</title>
-  <link rel="stylesheet" href="style.css?v=9">
-  <script defer src="family-data.js"></script>
+  <title>Rampur Kalan Family Tree | रामपुर कलां का वंशवृक्ष</title>
+  <link rel="stylesheet" href="style.css?v=10">
+  <script defer src="family-data.js?v=2"></script>
+  <script defer src="bilingual.js"></script>
   <script defer src="tree-layout.js?v=3"></script>
   <script defer src="tree-circle.js?v=5"></script>
-  <script defer src="tree-view.js?v=10"></script>
-  <script defer src="propose.js?v=3"></script>
-  <script defer src="app.js?v=6"></script>
+  <script defer src="tree-view.js?v=11"></script>
+  <script defer src="propose.js?v=4"></script>
+  <script defer src="app.js?v=7"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="header-inner">
-      <h1><a class="home-link" href="index.html">Rampur Kalan <span>Family Tree</span></a></h1>
+      <h1><a class="home-link" href="index.html">Rampur Kalan <span>Family Tree</span> | <span lang="hi">रामपुर कलां का वंशवृक्ष</span></a></h1>
       <div class="file-actions">
         <button class="secondary" type="button" id="review-proposal" hidden></button>
-        <a class="secondary" href="rampur-kalan-family-tree.ged" download>Download GEDCOM</a>
+        <a class="secondary" href="rampur-kalan-family-tree.ged" download>Download GEDCOM | <span lang="hi">GEDCOM डाउनलोड करें</span></a>
       </div>
     </div>
   </header>
   <main class="workspace">
     <nav class="view-picker" aria-label="Family tree views">
-      <button id="show-directory" type="button" aria-controls="directory" aria-pressed="true">People directory</button>
-      <button id="show-tree" type="button" aria-controls="tree-panel" aria-pressed="false">Linear tree</button>
-      <button id="show-circular" type="button" aria-controls="tree-panel" aria-pressed="false">Circular tree</button>
+      <button id="show-directory" type="button" aria-controls="directory" aria-pressed="true">People directory | <span lang="hi">सदस्य सूची</span></button>
+      <button id="show-tree" type="button" aria-controls="tree-panel" aria-pressed="false">Linear tree | <span lang="hi">रेखीय वंशवृक्ष</span></button>
+      <button id="show-circular" type="button" aria-controls="tree-panel" aria-pressed="false">Circular tree | <span lang="hi">गोलाकार वंशवृक्ष</span></button>
     </nav>
     <noscript><p>Enable JavaScript to browse the family tree.</p></noscript>
     <aside id="directory" class="directory" aria-labelledby="directory-title">
       <div class="directory-header">
         <div class="record-heading">
-          <h2 id="directory-title">People</h2>
+          <h2 id="directory-title">People | <span lang="hi">सदस्य</span></h2>
           <button type="button" id="add-person" class="record-action" aria-label="Add a person" title="Add a person">+</button>
         </div>
-        <input id="search" type="search" aria-label="Search people by name" placeholder="Search by name" autocomplete="off">
+        <input id="search" type="search" aria-label="Search people by name | नाम से सदस्य खोजें" placeholder="Search by name | नाम से खोजें" autocomplete="off">
         <p id="result-count" class="muted" role="status"></p>
       </div>
       <ul id="people"></ul>
@@ -45,7 +46,7 @@
     <section class="tree-panel" id="tree-panel" aria-label="Linear tree" hidden>
       <div class="tree-toolbar">
         <form id="tree-search-form" class="tree-search" role="search">
-          <input id="tree-search" type="search" aria-label="Find a person in the tree" placeholder="Find a person" autocomplete="off" aria-controls="tree-matches">
+          <input id="tree-search" type="search" aria-label="Find a person in the tree | वंशवृक्ष में सदस्य खोजें" placeholder="Find a person | सदस्य खोजें" autocomplete="off" aria-controls="tree-matches">
           <ul id="tree-matches" class="tree-matches" hidden></ul>
         </form>
         <div class="tree-controls" role="group" aria-label="Tree zoom">
@@ -55,20 +56,20 @@
           <button type="button" id="tree-fit">Fit whole tree</button>
         </div>
         <div class="tree-controls tree-navigation" id="tree-navigation" role="group" aria-label="Branch navigation">
-          <button type="button" id="tree-parents" disabled><span aria-hidden="true">↑</span> Parents</button>
-          <button type="button" id="tree-children" disabled><span aria-hidden="true">↓</span> Children</button>
+          <button type="button" id="tree-parents" disabled><span aria-hidden="true">↑</span> Parents | <span lang="hi">माता-पिता</span></button>
+          <button type="button" id="tree-children" disabled><span aria-hidden="true">↓</span> Children | <span lang="hi">संतान</span></button>
           <button type="button" id="tree-focus" aria-pressed="false" aria-controls="tree-display" title="Show the selected person's ancestors and descendants" disabled>Focus mode</button>
           <ul id="tree-relative-choices" class="tree-matches" hidden></ul>
         </div>
       </div>
       <div class="tree-display" id="tree-display">
         <section class="tree-branch-picker" id="tree-branch-picker" aria-labelledby="tree-branch-title" hidden>
-          <h2 id="tree-branch-title">Branches</h2>
+          <h2 id="tree-branch-title">Branches | <span lang="hi">शाखाएँ</span></h2>
           <ul id="tree-branch-list"></ul>
         </section>
         <section class="tree-lineage" id="tree-lineage" aria-labelledby="tree-lineage-name" hidden>
           <header>
-            <p>Selected person</p>
+            <p>Selected person | <span lang="hi">चयनित व्यक्ति</span></p>
             <h2 id="tree-lineage-name" tabindex="-1"></h2>
           </header>
           <div class="tree-lineage-relatives" id="tree-lineage-relatives"></div>
@@ -89,11 +90,11 @@
       </div>
       <article id="person" aria-live="polite"></article>
       <section class="panel" id="ancestry" aria-labelledby="ancestry-title" hidden>
-        <h2 id="ancestry-title">Ancestors</h2>
+        <h2 id="ancestry-title">Ancestors | <span lang="hi">पूर्वज</span></h2>
         <div id="pedigree" class="pedigree"></div>
       </section>
       <section class="panel" id="relationships" aria-labelledby="family-title" hidden>
-        <h2 id="family-title">Immediate family</h2>
+        <h2 id="family-title">Immediate family | <span lang="hi">निकट परिवार</span></h2>
         <div class="relationships" id="family"></div>
         <div id="family-events"></div>
       </section>
