@@ -28,7 +28,7 @@ If several proposals are ready, merge each pull request before preparing the nex
 
 The published source of truth is `docs/rampur-kalan-family-tree.ged`. After an approved change, regenerate the site data from that file and commit both files together.
 
-The GEDCOM stores existing translations and approved Hindi edits with their corresponding fields using the `_HINDI` extension. The site can also use `scripts/hindi-translations.json` as a fallback and format recognized dates automatically.
+The GEDCOM is the source for English record values and Hindi translations, including translated dates. Hindi is stored with the corresponding field using the `_HINDI` extension. Approving a bilingual proposal updates those fields and rebuilds the site data from the GEDCOM.
 
 ```sh
 node scripts/build-public.cjs docs/rampur-kalan-family-tree.ged

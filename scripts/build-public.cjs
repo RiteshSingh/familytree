@@ -2,35 +2,8 @@
 
 const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
-const { parseGedcom, displayName } = require("../docs/gedcom.js");
+const { parseGedcom } = require("../docs/gedcom.js");
 const { editorData, personFields, familyFields } = require("./record-proposals.cjs");
-const { names: hindiNames, text: hindiText } = require("./hindi-translations.json");
-
-const hindiMonths = new Map(Object.entries({
-  january: "जनवरी", february: "फ़रवरी", march: "मार्च", april: "अप्रैल",
-  may: "मई", june: "जून", july: "जुलाई", august: "अगस्त",
-  september: "सितंबर", october: "अक्टूबर", november: "नवंबर", december: "दिसंबर"
-}).flatMap(([month, hindi]) => [[month, hindi], [month.slice(0, 3), hindi]]));
-hindiMonths.set("sept", "सितंबर");
-
-function hindiLine(line) {
-  if (Object.hasOwn(hindiText, line)) return hindiText[line];
-  const date = line.match(/^(?:(\d{1,2} +)?([a-z]{3,9}) +)?(\d{3,4})$/i);
-  if (!date) return line;
-  const [, day = "", month = "", year] = date;
-  const monthHi = hindiMonths.get(month.toLowerCase());
-  if (month && !monthHi) return line;
-  return (day + (monthHi ? monthHi + " " : "") + year).replace(/\d/g, digit => "०१२३४५६७८९"[digit]);
-}
-
-function translate(value) {
-  return Object.hasOwn(hindiNames, value) ? hindiNames[value] : value.split("\n").map(hindiLine).join("\n");
-}
-
-function translationFor(value) {
-  const hindi = translate(value);
-  return hindi === value ? "" : hindi;
-}
 
 const source = process.argv[2];
 if (!source) {
@@ -40,20 +13,17 @@ if (!source) {
 
 const original = readFileSync(source);
 const text = original.toString("utf8");
-const { people, families } = parseGedcom(text, translate);
+const { people, families } = parseGedcom(text);
 const personEdits = editorData(text, "INDI", personFields, true);
 const familyEdits = editorData(text, "FAM", familyFields, true);
 const ids = new Map(people.map(({ id }, index) => [id, String(index + 1)]));
 
 function publicFacts(facts, editors) {
   return facts.map(({ ref, ...fact }) => {
-    const { label, value } = fact;
-    const labelHi = fact.labelHi ?? translationFor(label);
-    const valueHi = fact.valueHi ?? translationFor(value);
+    const { label, value, labelHi, valueHi } = fact;
     const fields = editors[ref]?.map(field => {
       if (field.input === "sex" || label === "Email") return field;
-      const english = field.input === "name" ? displayName(field.value) : field.value;
-      return { ...field, valueHi: field.valueHi ?? translationFor(english) };
+      return { ...field, valueHi: field.valueHi ?? "" };
     });
     return {
       ...fact, labelHi: labelHi && labelHi !== label ? labelHi : undefined,
@@ -63,22 +33,11 @@ function publicFacts(facts, editors) {
   });
 }
 
-function localizeEditor(fields, keys, nameHi) {
-  const localized = { ...fields };
-  for (const key of keys) {
-    if (key === "sex" || key === "email") continue;
-    localized[key + "Hi"] = fields[key + "Hi"] ?? (key === "name" ? nameHi : translationFor(fields[key]));
-  }
-  return localized;
-}
-
 const publicTree = {
   people: people.map(({ id, name, nameHi, facts }, index) => {
     const { facts: editors, ...editor } = personEdits[index];
-    const hindi = nameHi ?? translationFor(name);
     return {
-      id: ids.get(id), name, nameHi: hindi || undefined, facts: publicFacts(facts, editors),
-      editor: { ...editor, fields: localizeEditor(editor.fields, personFields, hindi) }
+      id: ids.get(id), name, nameHi: nameHi || undefined, facts: publicFacts(facts, editors), editor
     };
   }),
   families: families.map(({ parents, children, facts }, index) => {
@@ -90,7 +49,6 @@ const publicTree = {
       facts: publicFacts(facts, editors),
       editor: {
         ...editor,
-        fields: localizeEditor(editor.fields, familyFields),
         slots: { HUSB: ids.get(slots.HUSB) || "", WIFE: ids.get(slots.WIFE) || "" }
       }
     };
