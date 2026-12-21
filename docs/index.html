@@ -6,13 +6,14 @@
   <meta name="description" content="Explore the Rampur Kalan family tree.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; form-action 'none'; base-uri 'none'">
   <title>Rampur Kalan Family Tree | रामपुर कलां का वंशवृक्ष</title>
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
   <script defer src="family-data.js?v=5"></script>
   <script defer src="bilingual.js"></script>
   <script defer src="tree-layout.js?v=3"></script>
   <script defer src="tree-circle.js?v=5"></script>
   <script defer src="tree-view.js?v=11"></script>
-  <script defer src="propose.js?v=5"></script>
+  <script defer src="hindi-autofill.js"></script>
+  <script defer src="propose.js?v=6"></script>
   <script defer src="app.js?v=7"></script>
 </head>
 <body>
@@ -150,7 +151,10 @@
         <label>Note (Hindi) <textarea id="proposal-note-hi" lang="hi" maxlength="1500" rows="3"></textarea></label>
       </div>
       <label>Context or sources for the reviewer <textarea id="proposal-context" maxlength="1000" rows="2"></textarea></label>
+      <button class="record-action" id="auto-fill-hindi" type="button" aria-describedby="hindi-autofill-hint">Auto-fill Hindi</button>
       <button class="proposal-action" type="submit">Add to proposal</button>
+      <p class="muted" id="hindi-autofill-hint">Fills empty Hindi fields. Clear a Hindi field to get a new suggestion.</p>
+      <p id="hindi-autofill-status" role="status"></p>
       <p id="proposal-status" role="status" hidden></p>
     </form>
   </dialog>

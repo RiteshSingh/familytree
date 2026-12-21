@@ -59,6 +59,8 @@ h1 span { color: #e0c5a3; }
 .proposal-page label small { color: var(--muted); font-weight: 400; }
 .proposal-page textarea { resize: vertical; }
 .proposal-action { display: inline-block; background: var(--accent); color: white; padding: .55rem .8rem; border: 0; border-radius: .38rem; font-weight: 600; text-decoration: none; }
+.proposal-action:disabled { opacity: .6; cursor: default; }
+#hindi-autofill-hint, #hindi-autofill-status:not(:empty) { margin-block-start: .5rem; font-size: .85rem; }
 #proposal-changes { padding-inline-start: 1.6rem; }
 #proposal-changes li { padding-block: .3rem; overflow-wrap: anywhere; }
 #proposal-changes button, #clear-proposal { margin-inline-start: .5rem; }

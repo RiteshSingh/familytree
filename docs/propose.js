@@ -16,6 +16,7 @@ const recordProposalDialog = (() => {
   const people = new Map(data.people.map(person => [person.id, person]));
   const families = new Map(data.families.map(family => [family.id, family]));
   const form = byId("record-proposal");
+  const hindiAutofill = createHindiAutofill(form, data);
   const fields = byId("proposal-fields");
   const parents = byId("proposal-parent");
   const relatives = byId("relative-person");
@@ -27,6 +28,10 @@ const recordProposalDialog = (() => {
     marriageDate: byId("marriage-date"), marriageDateHi: byId("marriage-date-hi"),
     marriagePlace: byId("marriage-place"), marriagePlaceHi: byId("marriage-place-hi")
   };
+  for (const key of ["marriageDate", "marriagePlace"]) {
+    hindiAutofill.pair(marriageInputs[key], marriageInputs[key + "Hi"], key);
+  }
+  hindiAutofill.pair(byId("proposal-note"), byId("proposal-note-hi"), "note");
   const familyHint = byId("family-choice-hint");
   const status = byId("proposal-status");
   const review = byId("proposal-review");
@@ -77,6 +82,7 @@ const recordProposalDialog = (() => {
       choice.nameHi = document.createElement("input");
       choice.nameHi.lang = "hi";
       choice.nameHi.maxLength = 160;
+      hindiAutofill.pair(name, choice.nameHi, "name");
       label.append(choice.nameHi);
       nameChoice.after(label);
     }
@@ -102,8 +108,10 @@ const recordProposalDialog = (() => {
       sex.value = defaultSex;
     }
     section.replaceChildren(details);
-    return { section, details, fields, note: details.querySelector("[data-note]"),
-      noteHi: details.querySelector("[data-note-hi]"), defaultSex };
+    const note = details.querySelector("[data-note]");
+    const noteHi = details.querySelector("[data-note-hi]");
+    hindiAutofill.pair(note, noteHi, "note");
+    return { section, details, fields, note, noteHi, defaultSex };
   }
 
   function readPerson({ person, name, nameHi, nameChoice, profile, ancestry }) {
@@ -264,12 +272,18 @@ const recordProposalDialog = (() => {
 
   function renderInputs(container, definitions, requiredName = false, mainFields = true) {
     container.replaceChildren();
+    const englishInputs = new Map();
     for (const { key, label, input: type, value } of definitions) {
       const wrapper = document.createElement("label");
       wrapper.textContent = label;
       const input = document.createElement(type === "sex" ? "select" : type === "note" ? "textarea" : "input");
       input.dataset.key = key;
-      if (hindiKey(key)) input.lang = "hi";
+      if (hindiKey(key)) {
+        input.lang = "hi";
+        const baseKey = key.slice(0, -2);
+        const english = englishInputs.get(baseKey);
+        hindiAutofill.pair(english.input, input, baseKey, english.type);
+      } else englishInputs.set(key, { input, type });
       if (mainFields) input.name = key;
       if (type === "sex") {
         const choices = [["", "Not recorded"], ["F", "Female"], ["M", "Male"], ["U", "Unknown"], ["X", "Intersex"]];
@@ -303,6 +317,7 @@ const recordProposalDialog = (() => {
     const fact = kind === "fact" ? record.facts.find(item => item.editor?.ref === ref) : null;
     if (kind === "fact" && !fact) return;
     selection = { kind, record, relationship, recordType, fact, draft: {} };
+    hindiAutofill.reset();
     form.reset();
     status.hidden = true;
     parents.replaceChildren();
